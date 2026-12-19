@@ -1,10 +1,7 @@
 package com.cheshire.wallpaperswitcher.data
 
-import android.app.WallpaperManager
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Matrix
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
@@ -20,7 +17,6 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import com.cheshire.wallpaperswitcher.service.ScrollingWallpaperService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -359,33 +355,6 @@ class WallpaperRepository
                 ImageInfo(sizeBytes, width, height)
             }
 
-        suspend fun isManagingLockScreen(): Boolean =
-            withContext(ioDispatcher) {
-                val wm = WallpaperManager.getInstance(context)
-                val packageName = context.packageName
-                val serviceName = ScrollingWallpaperService::class.java.name
-
-                // 1. Check if our service is explicitly set as a Live Wallpaper for either screen
-                val systemInfo = wm.getWallpaperInfo(WallpaperManager.FLAG_SYSTEM) ?: wm.wallpaperInfo
-                val lockInfo = wm.getWallpaperInfo(WallpaperManager.FLAG_LOCK)
-
-                val isOurSystem =
-                    systemInfo?.let { it.packageName == packageName && it.serviceName == serviceName }
-                        ?: false
-                val isOurLock =
-                    lockInfo?.let { it.packageName == packageName && it.serviceName == serviceName }
-                        ?: false
-
-                // 2. Check if the lock screen is currently "Inheriting" from the system wallpaper.
-                // getWallpaperId(FLAG_LOCK) returns -1 if no specific wallpaper (static or live) is set for the lock screen.
-                val hasSeparateLockWallpaper = wm.getWallpaperId(WallpaperManager.FLAG_LOCK) >= 0
-
-                // We manage the lock screen if:
-                // - It's explicitly set to our Live Wallpaper service.
-                // - OR it's inherited from the system screen AND our service is set on the system screen.
-                isOurLock || (isOurSystem && !hasSeparateLockWallpaper)
-            }
-
         suspend fun updateCurrentWallpaper(
             uri: Uri,
             name: String,
@@ -397,42 +366,6 @@ class WallpaperRepository
                 preferences[PreferenceKeys.CURRENT_WALLPAPER_FLIPPED] = isFlipped
             }
         }
-
-        /** Sets the image as the lock screen wallpaper. Returns false if it couldn't be read or set. */
-        suspend fun setLockScreen(request: SetImageRequest): Boolean =
-            withContext(ioDispatcher) {
-                try {
-                    val wallpaperManager = WallpaperManager.getInstance(context)
-                    context.contentResolver.openInputStream(request.uri)?.use { inputStream ->
-                        // Both calls return 0 when the system refuses, for example under a device policy.
-                        val id =
-                            if (request.isFlipped) {
-                                val original = BitmapFactory.decodeStream(inputStream) ?: return@use false
-                                val matrix = Matrix().apply { postScale(-1f, 1f) }
-                                val flipped =
-                                    Bitmap.createBitmap(
-                                        original,
-                                        0,
-                                        0,
-                                        original.width,
-                                        original.height,
-                                        matrix,
-                                        true,
-                                    )
-                                val id = wallpaperManager.setBitmap(flipped, null, true, WallpaperManager.FLAG_LOCK)
-                                original.recycle()
-                                if (flipped !== original) flipped.recycle()
-                                id
-                            } else {
-                                wallpaperManager.setStream(inputStream, null, true, WallpaperManager.FLAG_LOCK)
-                            }
-                        id != 0
-                    } ?: false
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error setting lock screen: ${e.message}")
-                    false
-                }
-            }
 
         suspend fun saveSeenImages(seenNames: Set<String>) {
             saveSetToFile(SEEN_IMAGES_FILE, seenNames)

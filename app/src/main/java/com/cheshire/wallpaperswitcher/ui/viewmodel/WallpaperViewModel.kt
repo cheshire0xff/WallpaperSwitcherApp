@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.cheshire.wallpaperswitcher.data.ImageInfo
 import com.cheshire.wallpaperswitcher.data.NotchSettings
 import com.cheshire.wallpaperswitcher.data.SetImageRequest
+import com.cheshire.wallpaperswitcher.data.SystemWallpaper
 import com.cheshire.wallpaperswitcher.data.Wallpaper
 import com.cheshire.wallpaperswitcher.data.WallpaperRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,6 +33,7 @@ class WallpaperViewModel
     @Inject
     constructor(
         private val repository: WallpaperRepository,
+        private val systemWallpaper: SystemWallpaper,
     ) : ViewModel() {
         val appDataDir: String = repository.baseDir.absolutePath
 
@@ -60,6 +62,9 @@ class WallpaperViewModel
         var toRemoveNames by mutableStateOf<Set<String>>(emptySet())
             private set
 
+        /** Whether our engine is the live wallpaper. Read at once, so the "Engine disabled" card doesn't flash. */
+        var isEngineEnabled by mutableStateOf(systemWallpaper.isEngineActive())
+            private set
         var managesLockScreen by mutableStateOf(false)
             private set
 
@@ -129,15 +134,20 @@ class WallpaperViewModel
 
                 folderUri?.let { refreshCache() }
                 currentWallpaperUri?.let { updateImageInfo(it) }
-                updateLockScreenStatus()
+                refreshSystemStatus()
             }
         }
 
-        fun updateLockScreenStatus() {
+        /** Rereads the system's wallpaper settings, which can change while the app is in the background. */
+        fun refreshSystemStatus() {
+            isEngineEnabled = systemWallpaper.isEngineActive()
             viewModelScope.launch {
-                managesLockScreen = repository.isManagingLockScreen()
+                managesLockScreen = systemWallpaper.managesLockScreen()
             }
         }
+
+        /** The system's live wallpaper picker, opened on our engine. */
+        fun livePickerIntent() = systemWallpaper.livePickerIntent()
 
         fun updateFolderUri(uri: Uri) {
             folderUri = uri
@@ -240,8 +250,8 @@ class WallpaperViewModel
             onDone: (Boolean) -> Unit,
         ) {
             viewModelScope.launch {
-                onDone(repository.setLockScreen(request))
-                updateLockScreenStatus()
+                onDone(systemWallpaper.setLockScreen(request))
+                refreshSystemStatus()
             }
         }
 

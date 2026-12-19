@@ -142,7 +142,7 @@ screen open, so a schedule, a Quick Settings tile or the engine could use it lat
 - [x] **Images are `Pair<Uri, String>`.** `.first` and `.second` hide what they mean, in 19 places. Image info is kept
   as display strings ("0.23 MB", "4000x1200"), and the viewer splits the dimensions string to get numbers back
   ([EnlargedImageDialog.kt:109](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/EnlargedImageDialog.kt#L109)).
-- [ ] **The WallpaperManager calls are spread out.** The engine check is a private function in
+- [x] **The WallpaperManager calls are spread out.** The engine check is a private function in
   [MainAppShell.kt:231](app/src/main/java/com/cheshire/wallpaperswitcher/ui/MainAppShell.kt#L231). The lock screen
   code is in the repository ([WallpaperRepository.kt:367](app/src/main/java/com/cheshire/wallpaperswitcher/data/WallpaperRepository.kt#L367)),
   so the data layer imports the service. The live wallpaper picker intent is built twice

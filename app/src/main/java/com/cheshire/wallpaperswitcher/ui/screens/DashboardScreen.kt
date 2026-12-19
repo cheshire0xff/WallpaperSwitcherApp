@@ -36,6 +36,7 @@ fun DashboardScreen(
     viewModel: WallpaperViewModel,
     isEngineEnabled: Boolean,
     onSelectFolder: () -> Unit,
+    onEnableEngine: () -> Unit,
 ) {
     var showEnlarged by remember { mutableStateOf(false) }
 
@@ -99,9 +100,7 @@ fun DashboardScreen(
                 onClick = { showEnlarged = true },
             )
         } else {
-            EngineEnableCard(
-                context = LocalContext.current,
-            )
+            EngineEnableCard(onEnable = onEnableEngine)
         }
 
         // Extra space at bottom to prevent FAB overlap

@@ -1,9 +1,5 @@
 package com.cheshire.wallpaperswitcher.ui
 
-import android.app.WallpaperInfo
-import android.app.WallpaperManager
-import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -30,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.cheshire.wallpaperswitcher.service.ScrollingWallpaperService
 import com.cheshire.wallpaperswitcher.ui.components.AppBottomBar
 import com.cheshire.wallpaperswitcher.ui.components.AppTopBar
 import com.cheshire.wallpaperswitcher.ui.screens.DashboardScreen
@@ -67,15 +62,13 @@ enum class Screen(
 fun MainAppShell(viewModel: WallpaperViewModel) {
     val context = LocalContext.current
     var currentScreen by rememberSaveable { mutableStateOf(Screen.Dashboard) }
-    var isEngineEnabled by remember { mutableStateOf(isWallpaperEngineActive(context)) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer =
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
-                    isEngineEnabled = isWallpaperEngineActive(context)
-                    viewModel.updateLockScreenStatus()
+                    viewModel.refreshSystemStatus()
                 }
             }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -124,7 +117,7 @@ fun MainAppShell(viewModel: WallpaperViewModel) {
             if (currentScreen == Screen.Dashboard && viewModel.folderUri != null) {
                 ExtendedFloatingActionButton(
                     onClick = {
-                        if (!isEngineEnabled) {
+                        if (!viewModel.isEngineEnabled) {
                             Toast
                                 .makeText(
                                     context,
@@ -148,8 +141,8 @@ fun MainAppShell(viewModel: WallpaperViewModel) {
             NavigationHost(
                 currentScreen = currentScreen,
                 viewModel = viewModel,
-                isEngineEnabled = isEngineEnabled,
                 onSelectFolder = { launcher.launch(null) },
+                onOpenLivePicker = { context.startActivity(viewModel.livePickerIntent()) },
                 onNavigate = { currentScreen = it },
             )
         }
@@ -160,17 +153,17 @@ fun MainAppShell(viewModel: WallpaperViewModel) {
 fun NavigationHost(
     currentScreen: Screen,
     viewModel: WallpaperViewModel,
-    isEngineEnabled: Boolean,
     onSelectFolder: () -> Unit,
+    onOpenLivePicker: () -> Unit,
     onNavigate: (Screen) -> Unit,
 ) {
-    val context = LocalContext.current
     when (currentScreen) {
         Screen.Dashboard -> {
             DashboardScreen(
                 viewModel = viewModel,
-                isEngineEnabled = isEngineEnabled,
+                isEngineEnabled = viewModel.isEngineEnabled,
                 onSelectFolder = onSelectFolder,
+                onEnableEngine = onOpenLivePicker,
             )
         }
 
@@ -206,14 +199,7 @@ fun NavigationHost(
             SettingsScreen(
                 viewModel = viewModel,
                 onSelectFolder = onSelectFolder,
-                onRestartEngine = {
-                    val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
-                    intent.putExtra(
-                        WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
-                        ComponentName(context, ScrollingWallpaperService::class.java),
-                    )
-                    context.startActivity(intent)
-                },
+                onRestartEngine = onOpenLivePicker,
                 onOpenNotchSettings = { onNavigate(Screen.Notch) },
                 onBack = { onNavigate(Screen.Dashboard) },
             )
@@ -226,11 +212,4 @@ fun NavigationHost(
             )
         }
     }
-}
-
-private fun isWallpaperEngineActive(context: Context): Boolean {
-    val wm = context.getSystemService(Context.WALLPAPER_SERVICE) as WallpaperManager
-    val info: WallpaperInfo? = wm.wallpaperInfo
-    return info != null && info.packageName == context.packageName &&
-        info.serviceName == ScrollingWallpaperService::class.java.name
 }

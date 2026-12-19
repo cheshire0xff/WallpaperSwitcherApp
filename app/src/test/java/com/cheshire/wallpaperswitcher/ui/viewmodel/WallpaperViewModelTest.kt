@@ -16,6 +16,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.test.core.app.ApplicationProvider
 import com.cheshire.wallpaperswitcher.data.CACHE_FILE_NAME
+import com.cheshire.wallpaperswitcher.data.SystemWallpaper
 import com.cheshire.wallpaperswitcher.data.WallpaperRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -88,6 +89,8 @@ class WallpaperViewModelTest {
 
     private val baseTestUri = Uri.parse("content://com.android.externalstorage.documents/tree/primary%3APictures")
 
+    private fun newViewModel() = WallpaperViewModel(repository, SystemWallpaper(context, testDispatcher))
+
     @Before
     fun setup() =
         runTest {
@@ -132,7 +135,7 @@ class WallpaperViewModelTest {
             repository.updateCurrentWallpaper(Uri.parse("content://curr"), "current.jpg")
             repository.saveFavorites(setOf("fav.jpg"))
 
-            viewModel = WallpaperViewModel(repository)
+            viewModel = newViewModel()
             waitTasks()
 
             assertEquals(folderUri, viewModel.folderUri)
@@ -143,7 +146,7 @@ class WallpaperViewModelTest {
     @Test
     fun `updateFolderUri saves to repository`() =
         runTest {
-            viewModel = WallpaperViewModel(repository)
+            viewModel = newViewModel()
             waitTasks()
 
             val newUri = Uri.parse("content://com.android.externalstorage.documents/tree/primary%3ANewFolder")
@@ -171,7 +174,7 @@ class WallpaperViewModelTest {
             val cacheFile = File(repository.baseDir, CACHE_FILE_NAME)
             cacheFile.writeText("# dir=$folderUri\n# lastModified=$lastModified\ncontent://uri1|img1.jpg\ncontent://uri2|img2.jpg")
 
-            viewModel = WallpaperViewModel(repository)
+            viewModel = newViewModel()
             waitTasks()
 
             // Both should be in queue
@@ -198,7 +201,7 @@ class WallpaperViewModelTest {
             val cacheFile = File(repository.baseDir, CACHE_FILE_NAME)
             cacheFile.writeText("# dir=$folderUri\n# lastModified=$lastModified\ncontent://uri1|img1.jpg\ncontent://uri2|img2.jpg")
 
-            viewModel = WallpaperViewModel(repository)
+            viewModel = newViewModel()
             waitTasks()
 
             val allItems = viewModel.shuffledQueue.map { it.name } + listOfNotNull(viewModel.currentWallpaperName)
@@ -210,7 +213,7 @@ class WallpaperViewModelTest {
     fun `toggleFavorite updates state and repository`() =
         runTest {
             repository.updateCurrentWallpaper(Uri.parse("content://img"), "img.jpg")
-            viewModel = WallpaperViewModel(repository)
+            viewModel = newViewModel()
             waitTasks()
 
             viewModel.toggleFavorite()
@@ -228,7 +231,7 @@ class WallpaperViewModelTest {
     fun `toggleToRemove updates state and repository`() =
         runTest {
             repository.updateCurrentWallpaper(Uri.parse("content://bad"), "bad_img.jpg")
-            viewModel = WallpaperViewModel(repository)
+            viewModel = newViewModel()
             waitTasks()
 
             viewModel.toggleToRemove()
@@ -246,7 +249,7 @@ class WallpaperViewModelTest {
     fun `resetSeen clears state and repository`() =
         runTest {
             repository.saveSeenImages(setOf("seen.jpg"))
-            viewModel = WallpaperViewModel(repository)
+            viewModel = newViewModel()
             waitTasks()
 
             viewModel.resetSeen()
@@ -267,7 +270,7 @@ class WallpaperViewModelTest {
                 .writeText("# dir=$folderUri\n# lastModified=1000\ncontent://stale|stale.jpg")
             mockChildren(folderUri, listOf("middle.jpg" to 2000L, "newest.jpg" to 3000L, "oldest.jpg" to 1000L))
 
-            viewModel = WallpaperViewModel(repository)
+            viewModel = newViewModel()
             waitTasks()
 
             assertEquals(listOf("newest.jpg", "middle.jpg", "oldest.jpg"), viewModel.allImagesSorted.map { it.name })
@@ -282,7 +285,7 @@ class WallpaperViewModelTest {
             repository.saveFolderUri(baseTestUri)
             mockDirectoryLastModified(baseTestUri, 1000L)
 
-            viewModel = WallpaperViewModel(repository)
+            viewModel = newViewModel()
             waitTasks()
 
             assertTrue(viewModel.folderAccessLost)
@@ -295,7 +298,7 @@ class WallpaperViewModelTest {
             mockDirectoryLastModified(baseTestUri, 1000L)
             context.contentResolver.takePersistableUriPermission(baseTestUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
-            viewModel = WallpaperViewModel(repository)
+            viewModel = newViewModel()
             waitTasks()
 
             assertFalse(viewModel.folderAccessLost)
@@ -307,7 +310,7 @@ class WallpaperViewModelTest {
             repository.saveFolderUri(baseTestUri)
             mockChildren(baseTestUri, listOf("img.jpg" to 1000L))
 
-            viewModel = WallpaperViewModel(repository)
+            viewModel = newViewModel()
             waitTasks()
 
             assertEquals(1, viewModel.cachedImages.size)
@@ -358,7 +361,7 @@ class WallpaperViewModelTest {
             val cacheFile = File(repository.baseDir, CACHE_FILE_NAME)
             cacheFile.writeText("# dir=$folderUri\n# lastModified=$lastModified\ncontent://uri1|image1.jpg")
 
-            viewModel = WallpaperViewModel(repository)
+            viewModel = newViewModel()
             waitTasks()
 
             assertEquals(1, viewModel.cachedImages.size)
@@ -376,7 +379,7 @@ class WallpaperViewModelTest {
             val cacheFile = File(repository.baseDir, CACHE_FILE_NAME)
             cacheFile.writeText("# dir=$oldFolder\n# lastModified=1000\ncontent://uri1|image1.jpg")
 
-            viewModel = WallpaperViewModel(repository)
+            viewModel = newViewModel()
             waitTasks()
 
             assertTrue(viewModel.cachedImages.isEmpty())
@@ -392,7 +395,7 @@ class WallpaperViewModelTest {
             val cacheFile = File(repository.baseDir, CACHE_FILE_NAME)
             cacheFile.writeText("# dir=$folderUri\n# lastModified=1000\ncontent://uri1|image1.jpg") // Cache is 1000
 
-            viewModel = WallpaperViewModel(repository)
+            viewModel = newViewModel()
             waitTasks()
 
             assertTrue(viewModel.cachedImages.isEmpty())
