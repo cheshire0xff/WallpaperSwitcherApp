@@ -113,7 +113,6 @@ fun DashboardScreen(
                 icon = Icons.Outlined.Delete,
                 checkedIcon = Icons.Filled.Delete,
                 contentDescription = "Trash",
-                checkedContainerColor = MaterialTheme.colorScheme.errorContainer,
             )
             Spacer(modifier = Modifier.weight(1f))
             ActionToggle(
@@ -122,7 +121,6 @@ fun DashboardScreen(
                 icon = Icons.Outlined.FavoriteBorder,
                 checkedIcon = Icons.Filled.Favorite,
                 contentDescription = "Favorite",
-                checkedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
             )
             Spacer(modifier = Modifier.weight(1f))
             // With the engine off, Next waits: the card above asks to turn the engine on first.

@@ -240,7 +240,6 @@ private fun ViewerContent(
                         icon = Icons.Outlined.Delete,
                         checkedIcon = Icons.Filled.Delete,
                         contentDescription = "Trash",
-                        checkedContainerColor = MaterialTheme.colorScheme.errorContainer,
                         size = VIEWER_TOGGLE_SIZE,
                     )
                     Spacer(modifier = Modifier.weight(1f))
@@ -267,7 +266,6 @@ private fun ViewerContent(
                         icon = Icons.Outlined.FavoriteBorder,
                         checkedIcon = Icons.Filled.Favorite,
                         contentDescription = "Favorite",
-                        checkedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         size = VIEWER_TOGGLE_SIZE,
                     )
                     Spacer(modifier = Modifier.weight(1f))

@@ -79,7 +79,8 @@ These look like things to fix, but they're deliberate:
   `to_remove.txt`.
 - **Actions sit in one bar** below the image (`ActionBar` in `ImageActions.kt`): Trash at the start, icon-only
   toggles in the middle that change shape when on, and the main action as a labelled button at the end. Four other
-  styles were tried on the phone and rejected.
+  styles were tried on the phone and rejected. A toggle that's on is a darker shade of the bar, not a colour of its
+  own: red, tertiary and white were tried and looked out of place.
 - **Saved names that match no image are kept,** and only counted in Settings. After a rename that hasn't synced, or
   with the wrong folder picked, dropping them would lose the favorites.
 

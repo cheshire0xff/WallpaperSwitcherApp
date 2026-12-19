@@ -38,18 +38,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -80,6 +82,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Precision
@@ -103,6 +106,7 @@ fun ImageGridScreen(
     emptyText: String,
     query: String,
     sortOption: SortOption?,
+    showBadges: Boolean,
     // The list as shown, and the position in it.
     onImageClick: (List<Wallpaper>, Int) -> Unit,
     showHideTrashOption: Boolean = true,
@@ -188,6 +192,7 @@ fun ImageGridScreen(
                         favoriteNames = viewModel.favoriteNames,
                         trashNames = viewModel.trashNames,
                         currentName = viewModel.currentWallpaperName,
+                        showBadges = showBadges,
                         onImageClick = { index -> onImageClick(shownImages, index) },
                     )
 
@@ -236,40 +241,61 @@ private fun CenteredText(text: String) {
     }
 }
 
-/** The sort button, with a menu of the orders. */
+/** A list's menu: its sort orders, if it has any (Up next doesn't), and whether thumbnails show badges. */
 @Composable
-fun SortMenuButton(
-    currentSortOption: SortOption,
+fun ListMenuButton(
+    currentSortOption: SortOption?,
     onSortOptionChange: (SortOption) -> Unit,
+    showBadges: Boolean,
+    onShowBadgesChange: (Boolean) -> Unit,
 ) {
-    var showSortMenu by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { showSortMenu = true }) {
-            Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort")
+        IconButton(onClick = { showMenu = true }) {
+            Icon(Icons.Default.MoreVert, contentDescription = "More options")
         }
         DropdownMenu(
-            expanded = showSortMenu,
-            onDismissRequest = { showSortMenu = false },
+            expanded = showMenu,
+            onDismissRequest = { showMenu = false },
         ) {
-            SortOption.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option.displayName) },
-                    onClick = {
-                        onSortOptionChange(option)
-                        showSortMenu = false
-                    },
-                    trailingIcon = {
-                        if (option == currentSortOption) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "Selected",
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    },
-                )
+            if (currentSortOption != null) {
+                SortOptionItems(currentSortOption) { option ->
+                    onSortOptionChange(option)
+                    showMenu = false
+                }
+                HorizontalDivider()
             }
+            DropdownMenuItem(
+                text = { Text("Show badges") },
+                onClick = {
+                    onShowBadgesChange(!showBadges)
+                    showMenu = false
+                },
+                trailingIcon = { Checkbox(checked = showBadges, onCheckedChange = null) },
+            )
         }
+    }
+}
+
+@Composable
+private fun SortOptionItems(
+    currentSortOption: SortOption,
+    onSelect: (SortOption) -> Unit,
+) {
+    SortOption.entries.forEach { option ->
+        DropdownMenuItem(
+            text = { Text(option.displayName) },
+            onClick = { onSelect(option) },
+            trailingIcon = {
+                if (option == currentSortOption) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Selected",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            },
+        )
     }
 }
 
@@ -280,6 +306,7 @@ private fun WallpaperGrid(
     favoriteNames: Set<String>,
     trashNames: Set<String>,
     currentName: String?,
+    showBadges: Boolean,
     onImageClick: (Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -321,21 +348,28 @@ private fun WallpaperGrid(
                         .aspectRatio(0.6f)
                         .clickable { onImageClick(index) },
             ) {
+                // The badges wait for the thumbnail, so a fast scroll doesn't show them alone over empty cells.
+                var thumbnailDone by remember(image.uri) { mutableStateOf(false) }
                 AsyncImage(
                     model = request,
                     contentDescription = image.name,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
+                    onState = { state ->
+                        thumbnailDone = state is AsyncImagePainter.State.Success || state is AsyncImagePainter.State.Error
+                    },
                 )
-                ThumbnailBadges(
-                    isFavorite = image.name in favoriteNames,
-                    isInTrash = image.name in trashNames,
-                    isCurrent = image.name == currentName,
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(4.dp),
-                )
+                if (showBadges && thumbnailDone) {
+                    ThumbnailBadges(
+                        isFavorite = image.name in favoriteNames,
+                        isInTrash = image.name in trashNames,
+                        isCurrent = image.name == currentName,
+                        modifier =
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(4.dp),
+                    )
+                }
             }
         }
     }
@@ -578,7 +612,7 @@ private fun ThumbnailBadges(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isCurrent) {
-            Text("Now", color = Color.White, style = MaterialTheme.typography.labelSmall)
+            Text("On screen", color = Color.White, style = MaterialTheme.typography.labelSmall)
         }
         if (isFavorite) {
             Icon(
@@ -592,7 +626,7 @@ private fun ThumbnailBadges(
             Icon(
                 Icons.Default.Delete,
                 contentDescription = "In Trash",
-                tint = MaterialTheme.colorScheme.errorContainer,
+                tint = Color.White,
                 modifier = Modifier.size(14.dp),
             )
         }

@@ -16,6 +16,7 @@ import com.cheshire.wallpaperswitcher.testutil.ViewModelFixture
 import com.cheshire.wallpaperswitcher.ui.viewmodel.WallpaperViewModel
 import kotlinx.coroutines.test.runTest
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
@@ -89,11 +90,28 @@ class LibraryScreenTest {
         show(viewModel(listOf("a.jpg", "b.jpg"), favorites = setOf("a.jpg"), trash = setOf("b.jpg"), current = "a.jpg"))
 
         composeRule.onNodeWithContentDescription("Favorite").assertExists()
-        composeRule.onNodeWithText("Now").assertExists()
+        composeRule.onNodeWithText("On screen").assertExists()
         // Hide Trash is on in All, so b.jpg shows only after it's turned off.
         composeRule.onNodeWithContentDescription("In Trash").assertDoesNotExist()
         composeRule.onNodeWithText("Hide Trash").performClick()
         composeRule.onNodeWithContentDescription("In Trash").assertExists()
+    }
+
+    @Test
+    fun `badges can be turned off for one list, and stay off`() {
+        val names = listOf("a.jpg")
+        show(viewModel(names, favorites = setOf("a.jpg")))
+
+        composeRule.onNodeWithContentDescription("More options").performClick()
+        composeRule.onNodeWithText("Show badges").performClick()
+        composeRule.onNodeWithContentDescription("Favorite").assertDoesNotExist()
+        // Favorites keeps its own.
+        composeRule.onNodeWithText("Favorites").performClick()
+        composeRule.onNodeWithContentDescription("Favorite").assertExists()
+
+        fixture.waitTasks()
+        val reopened = fixture.newViewModel().also { fixture.waitTasks() }
+        assertEquals(setOf("all"), reopened.listsWithoutBadges)
     }
 
     @Test

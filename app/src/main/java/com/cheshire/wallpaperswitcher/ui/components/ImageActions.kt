@@ -32,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -101,8 +100,10 @@ fun ActionBarButton(
 
 /**
  * A round on/off icon button for an [ActionBar], such as Favorite or Trash. It squashes into a rounded square
- * while pressed and stays one while on, and its icon pops when it turns on. Long-press shows [contentDescription].
+ * while pressed and stays one while on, a shade darker than the bar, and its icon pops when it turns on. Long-press shows [contentDescription].
  */
+private const val CHECKED_TINT = 0.16f
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActionToggle(
@@ -111,8 +112,6 @@ fun ActionToggle(
     icon: ImageVector,
     contentDescription: String,
     checkedIcon: ImageVector = icon,
-    checkedContainerColor: Color = MaterialTheme.colorScheme.primary,
-    checkedContentColor: Color = contentColorFor(checkedContainerColor),
     size: Dp = ActionBarButtonSize,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -142,13 +141,14 @@ fun ActionToggle(
                     checkedShape = RoundedCornerShape(18.dp),
                 ),
             modifier = Modifier.size(size),
-            // Off, the button is just its icon on the bar.
+            // Off, the button is just its icon on the bar. On, the icon's colour faintly fills it: a darker shade
+            // of the bar, so no colour is added to the design, and Next stays the only filled button.
             colors =
                 IconButtonDefaults.filledTonalIconToggleButtonColors(
                     containerColor = Color.Transparent,
                     contentColor = LocalContentColor.current,
-                    checkedContainerColor = checkedContainerColor,
-                    checkedContentColor = checkedContentColor,
+                    checkedContainerColor = LocalContentColor.current.copy(alpha = CHECKED_TINT),
+                    checkedContentColor = LocalContentColor.current,
                 ),
         ) {
             Icon(
@@ -182,7 +182,6 @@ private fun ActionBarPreview() {
                 icon = Icons.Outlined.FavoriteBorder,
                 checkedIcon = Icons.Filled.Favorite,
                 contentDescription = "Favorite",
-                checkedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
             )
             Spacer(modifier = Modifier.weight(1f))
             ActionBarButton(
