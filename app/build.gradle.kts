@@ -38,7 +38,9 @@ fun getGitHash(): String {
 
 android {
     namespace = "com.cheshire.wallpaperswitcher"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.cheshire.wallpaperswitcher"
@@ -73,6 +75,7 @@ android {
         }
         getByName("release") {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
