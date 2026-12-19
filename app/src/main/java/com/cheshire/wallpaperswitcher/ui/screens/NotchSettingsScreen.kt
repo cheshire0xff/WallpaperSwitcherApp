@@ -29,7 +29,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,7 +55,9 @@ fun NotchSettingsScreen(
     viewModel: WallpaperViewModel,
     onBack: () -> Unit,
 ) {
-    val settings = viewModel.notchSettings
+    // A local draft, so the preview follows a drag while the sliders only save when released.
+    val savedSettings = viewModel.notchSettings
+    var settings by remember(savedSettings) { mutableStateOf(savedSettings) }
     var showUI by remember { mutableStateOf(true) }
 
     BoxWithConstraints(
@@ -138,30 +142,22 @@ fun NotchSettingsScreen(
                     )
 
                     if (settings.enabled) {
-                        Text(
-                            text = "Height: ${settings.height}px",
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.8f),
-                        )
-                        Slider(
-                            value = settings.height.toFloat(),
-                            onValueChange = { viewModel.updateNotchSettings(settings.copy(height = it.toInt())) },
-                            valueRange = 10f..600f,
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                        NotchSlider(
+                            label = "Height",
+                            value = settings.height,
+                            savedValue = savedSettings.height,
+                            range = 10f..600f,
+                            onValueChange = { settings = settings.copy(height = it) },
+                            onValueChangeFinished = { viewModel.updateNotchSettings(settings) },
                         )
 
-                        Text(
-                            text = "Rounding: ${settings.cornerRadius}px",
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.8f),
-                        )
-                        Slider(
-                            value = settings.cornerRadius.toFloat(),
-                            onValueChange = { viewModel.updateNotchSettings(settings.copy(cornerRadius = it.toInt())) },
-                            valueRange = 0f..200f,
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                        NotchSlider(
+                            label = "Rounding",
+                            value = settings.cornerRadius,
+                            savedValue = savedSettings.cornerRadius,
+                            range = 0f..200f,
+                            onValueChange = { settings = settings.copy(cornerRadius = it) },
+                            onValueChangeFinished = { viewModel.updateNotchSettings(settings) },
                         )
 
                         Spacer(modifier = Modifier.height(16.dp))
@@ -218,4 +214,35 @@ fun NotchSettingsScreen(
             }
         }
     }
+}
+
+/** A labelled slider that reports every drag step but leaves saving to [onValueChangeFinished]. */
+@Composable
+private fun NotchSlider(
+    label: String,
+    value: Int,
+    savedValue: Int,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Int) -> Unit,
+    onValueChangeFinished: () -> Unit,
+) {
+    val state = rememberSliderState(value = savedValue.toFloat(), trackRange = range)
+    // Follow the saved value when it changes from outside, for example when DataStore loads.
+    LaunchedEffect(savedValue) { state.value = savedValue.toFloat() }
+
+    Text(
+        text = "$label: ${value}px",
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        style = MaterialTheme.typography.labelSmall,
+        color = Color.White.copy(alpha = 0.8f),
+    )
+    Slider(
+        state = state,
+        onValueChange = {
+            state.value = it
+            onValueChange(it.toInt())
+        },
+        onValueChangeFinished = onValueChangeFinished,
+        modifier = Modifier.padding(horizontal = 16.dp),
+    )
 }

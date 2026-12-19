@@ -44,7 +44,7 @@ Found during the design review. Line numbers are as of commit `233668c`.
 
 ### Notch settings
 
-- [ ] **The sliders save on every drag frame.** Each change writes DataStore and sends a broadcast
+- [x] **The sliders save on every drag frame.** Each change writes DataStore and sends a broadcast
   ([NotchSettingsScreen.kt:152](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/NotchSettingsScreen.kt#L152),
   [:165](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/NotchSettingsScreen.kt#L165)).
   Fix: keep the value locally while dragging and save it in `onValueChangeFinished`.
