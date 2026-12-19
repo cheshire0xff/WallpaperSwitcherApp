@@ -159,7 +159,6 @@ class WallpaperViewModel
                 isCaching = true
                 val cache = repository.loadCache()
                 val currentModified = repository.getDirectoryLastModified(uri)
-                folderAccessLost = !repository.hasFolderAccess(uri) || currentModified == null
 
                 val isCacheValid =
                     cache.folderUri != null &&
@@ -175,6 +174,10 @@ class WallpaperViewModel
                     } else {
                         repository.refreshCache(uri)
                     }
+                // Only when the list came back empty: a folder that lists its images isn't lost, even if
+                // its provider doesn't report the folder's date.
+                folderAccessLost =
+                    cachedImages.isEmpty() && (!repository.hasFolderAccess(uri) || currentModified == null)
 
                 // Sync the playlist with the new image list and current history
                 playlist.updateData(cachedImages, seenImageNames, toRemoveNames)

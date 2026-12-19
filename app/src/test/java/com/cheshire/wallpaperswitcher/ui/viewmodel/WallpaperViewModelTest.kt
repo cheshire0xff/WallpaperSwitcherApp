@@ -301,6 +301,19 @@ class WallpaperViewModelTest {
             assertFalse(viewModel.folderAccessLost)
         }
 
+    @Test
+    fun `folderAccessLost is clear when the folder lists images without reporting its date`() =
+        runTest {
+            repository.saveFolderUri(baseTestUri)
+            mockChildren(baseTestUri, listOf("img.jpg" to 1000L))
+
+            viewModel = WallpaperViewModel(repository)
+            waitTasks()
+
+            assertEquals(1, viewModel.cachedImages.size)
+            assertFalse(viewModel.folderAccessLost)
+        }
+
     private fun mockChildren(
         uri: Uri,
         files: List<Pair<String, Long>>,

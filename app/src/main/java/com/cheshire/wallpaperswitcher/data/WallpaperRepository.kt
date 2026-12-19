@@ -409,26 +409,29 @@ class WallpaperRepository
                 try {
                     val wallpaperManager = WallpaperManager.getInstance(context)
                     context.contentResolver.openInputStream(request.uri)?.use { inputStream ->
-                        if (request.isFlipped) {
-                            val original = BitmapFactory.decodeStream(inputStream) ?: return@use false
-                            val matrix = Matrix().apply { postScale(-1f, 1f) }
-                            val flipped =
-                                Bitmap.createBitmap(
-                                    original,
-                                    0,
-                                    0,
-                                    original.width,
-                                    original.height,
-                                    matrix,
-                                    true,
-                                )
-                            wallpaperManager.setBitmap(flipped, null, true, WallpaperManager.FLAG_LOCK)
-                            original.recycle()
-                            if (flipped !== original) flipped.recycle()
-                        } else {
-                            wallpaperManager.setStream(inputStream, null, true, WallpaperManager.FLAG_LOCK)
-                        }
-                        true
+                        // Both calls return 0 when the system refuses, for example under a device policy.
+                        val id =
+                            if (request.isFlipped) {
+                                val original = BitmapFactory.decodeStream(inputStream) ?: return@use false
+                                val matrix = Matrix().apply { postScale(-1f, 1f) }
+                                val flipped =
+                                    Bitmap.createBitmap(
+                                        original,
+                                        0,
+                                        0,
+                                        original.width,
+                                        original.height,
+                                        matrix,
+                                        true,
+                                    )
+                                val id = wallpaperManager.setBitmap(flipped, null, true, WallpaperManager.FLAG_LOCK)
+                                original.recycle()
+                                if (flipped !== original) flipped.recycle()
+                                id
+                            } else {
+                                wallpaperManager.setStream(inputStream, null, true, WallpaperManager.FLAG_LOCK)
+                            }
+                        id != 0
                     } ?: false
                 } catch (e: Exception) {
                     Log.e(TAG, "Error setting lock screen: ${e.message}")
