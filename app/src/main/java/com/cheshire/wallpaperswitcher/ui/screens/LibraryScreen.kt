@@ -63,7 +63,6 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
 import com.cheshire.wallpaperswitcher.data.Wallpaper
-import com.cheshire.wallpaperswitcher.ui.components.EnlargedImageDialog
 import com.cheshire.wallpaperswitcher.ui.viewmodel.SortOption
 import com.cheshire.wallpaperswitcher.ui.viewmodel.WallpaperViewModel
 import kotlinx.coroutines.launch
@@ -246,12 +245,11 @@ fun LibraryScreen(
     }
 
     selectedImage?.let { image ->
-        EnlargedImageDialog(
-            wallpaper = image,
+        WallpaperViewer(
             viewModel = viewModel,
+            wallpaper = image,
             onDismiss = { selectedImage = null },
-            onSetWallpaper = { request ->
-                viewModel.setWallpaper(request, image.name)
+            onWallpaperSet = {
                 selectedImage = null
                 onBack()
             },

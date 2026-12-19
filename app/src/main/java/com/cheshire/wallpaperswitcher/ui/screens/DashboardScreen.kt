@@ -31,7 +31,6 @@ import com.cheshire.wallpaperswitcher.ui.components.ActionToggle
 import com.cheshire.wallpaperswitcher.ui.components.CurrentWallpaperCard
 import com.cheshire.wallpaperswitcher.ui.components.EngineEnableCard
 import com.cheshire.wallpaperswitcher.ui.components.EngineStatusSection
-import com.cheshire.wallpaperswitcher.ui.components.EnlargedImageDialog
 import com.cheshire.wallpaperswitcher.ui.components.FolderAccessLostCard
 import com.cheshire.wallpaperswitcher.ui.viewmodel.WallpaperViewModel
 
@@ -50,14 +49,11 @@ fun DashboardScreen(
         val uri = viewModel.currentWallpaperUri
         val name = viewModel.currentWallpaperName
         if (uri != null && name != null) {
-            EnlargedImageDialog(
-                wallpaper = Wallpaper(uri, name),
+            WallpaperViewer(
                 viewModel = viewModel,
+                wallpaper = Wallpaper(uri, name),
                 onDismiss = { showEnlarged = false },
-                onSetWallpaper = { request ->
-                    viewModel.setWallpaper(request, name)
-                    showEnlarged = false
-                },
+                onWallpaperSet = { showEnlarged = false },
             )
         }
     }

@@ -119,7 +119,7 @@ Found during the design review. Line numbers are as of commit `233668c`.
     [Theme.kt](app/src/main/java/com/cheshire/wallpaperswitcher/ui/theme/Theme.kt#L12) are unreachable.
     `dynamicColor` is never set to false, and dynamic colour is always available at minSdk 35.
     Remove both schemes and the `dynamicColor` parameter.
-- [ ] **Pass values and callbacks into the small components instead of the whole ViewModel.**
+- [x] **Pass values and callbacks into the small components instead of the whole ViewModel.**
   [EnlargedImageDialog.kt:70](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/EnlargedImageDialog.kt#L70)
   and [AppBottomBar.kt:19](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/AppBottomBar.kt#L19)
   take `viewModel: WallpaperViewModel` and read from it or call it directly.
@@ -169,7 +169,7 @@ screen open, so a schedule, a Quick Settings tile or the engine could use it lat
 From a review of every screen on the emulator, 2026-12-19. Nothing here is broken. These make the app show
 wider images the way the home screen will, and take fewer steps.
 
-- [ ] **The viewer shows a panorama as a thin strip** across the middle of a black screen (`ContentScale.Fit`,
+- [x] **The viewer shows a panorama as a thin strip** across the middle of a black screen (`ContentScale.Fit`,
   [EnlargedImageDialog.kt:174](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/EnlargedImageDialog.kt#L174)),
   so you can't see how it will look before you set it. The home screen shows it at full height, scrolling sideways.
 - [x] ~~**Library thumbnails show a sliver of each panorama.**~~ Dropped: most images are phone-shaped, so the tall
@@ -199,5 +199,5 @@ wider images the way the home screen will, and take fewer steps.
 - [ ] **Three of the five notch colours look the same:** black, `#1A1A1A` and `#333333`
   ([NotchSettingsScreen.kt:175](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/NotchSettingsScreen.kt#L175)).
 - [x] **Screen changes don't animate.** The screen swaps at once.
-- [ ] **Deprecation warnings** from Material 3 1.5: `ListItem`, `SearchBar` and its `InputField`, and
+- [x] **Deprecation warnings** from Material 3 1.5: `ListItem`, `SearchBar` and its `InputField`, and
   `rememberTransformableState`. `ListItem` is done (step 16), `SearchBar` and `InputField` (step 18).
