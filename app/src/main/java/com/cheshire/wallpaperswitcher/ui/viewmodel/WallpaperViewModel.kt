@@ -19,9 +19,7 @@ import com.cheshire.wallpaperswitcher.domain.WallpaperSwitcher
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -139,24 +137,25 @@ class WallpaperViewModel
             copy(library.favorites) { favoriteNames = it }
             copy(library.trash) { trashNames = it }
             copy(switcher.queue) { shuffledQueue = it }
-            copy(switcher.current) { current ->
-                currentWallpaperUri = current?.wallpaper?.uri
-                currentWallpaperName = current?.wallpaper?.name
-                currentWallpaperFlipped = current?.isFlipped ?: false
-            }
             viewModelScope.launch {
                 library.folderUri.collectLatest { uri -> folderLabel = uri?.let { repository.getFolderLabel(it) } }
             }
-            // The image info follows the current image, wherever the switch came from.
+            // The current image and its info change together, once the info has loaded, so the dashboard never
+            // shows an image with another one's size and crossfades once per switch.
             viewModelScope.launch {
-                switcher.current
-                    .map { it?.wallpaper?.uri }
-                    .distinctUntilChanged()
-                    .collectLatest { uri ->
-                        // Cleared first, so the new image is never shown with the old one's size.
-                        currentImageInfo = ImageInfo()
-                        currentImageInfo = uri?.let { getImageInfo(it) } ?: ImageInfo()
-                    }
+                switcher.current.collectLatest { current ->
+                    val uri = current?.wallpaper?.uri
+                    val info =
+                        when (uri) {
+                            null -> ImageInfo()
+                            currentWallpaperUri -> currentImageInfo
+                            else -> getImageInfo(uri)
+                        }
+                    currentWallpaperUri = uri
+                    currentWallpaperName = current?.wallpaper?.name
+                    currentWallpaperFlipped = current?.isFlipped ?: false
+                    currentImageInfo = info
+                }
             }
 
             viewModelScope.launch {

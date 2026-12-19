@@ -20,6 +20,7 @@ fun WallpaperViewer(
     EnlargedImageDialog(
         images = images,
         startIndex = startIndex,
+        flippedName = viewModel.currentWallpaperName.takeIf { viewModel.currentWallpaperFlipped },
         favoriteNames = viewModel.favoriteNames,
         trashNames = viewModel.trashNames,
         notchSettings = viewModel.notchSettings,

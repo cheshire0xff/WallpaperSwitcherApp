@@ -41,12 +41,14 @@ class EnlargedImageDialogTest {
     private fun open(
         names: List<String>,
         startIndex: Int = 0,
+        flippedName: String? = null,
     ) {
         composeRule.setContent {
             MaterialTheme {
                 EnlargedImageDialog(
                     images = names.map(::image),
                     startIndex = startIndex,
+                    flippedName = flippedName,
                     favoriteNames = emptySet(),
                     trashNames = emptySet(),
                     notchSettings = NotchSettings(),
@@ -114,6 +116,15 @@ class EnlargedImageDialogTest {
         composeRule.onNodeWithContentDescription("Flip").assertIsOff()
         swipeRight()
         composeRule.onNodeWithContentDescription("Flip").assertIsOn()
+    }
+
+    @Test
+    fun `the mirrored wallpaper starts mirrored`() {
+        open(listOf("a.jpg", "b.jpg"), startIndex = 1, flippedName = "b.jpg")
+
+        composeRule.onNodeWithContentDescription("Flip").assertIsOn()
+        swipeRight()
+        composeRule.onNodeWithContentDescription("Flip").assertIsOff()
     }
 
     @Test

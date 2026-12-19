@@ -67,7 +67,8 @@ import com.cheshire.wallpaperswitcher.data.Wallpaper
 import com.cheshire.wallpaperswitcher.util.NotchPathUtil
 
 /**
- * Full-screen viewer for [images], starting at [startIndex]. Swipe sideways for the next image.
+ * Full-screen viewer for [images], starting at [startIndex]. Swipe sideways for the next image. The image named
+ * [flippedName], the current wallpaper if it's mirrored, starts mirrored as it is on the home screen.
  *
  * It opens "as wallpaper": the image at screen height, dragged sideways like the home screen, with the notch bar.
  * At the image's edge the same drag moves on to the next image. "Whole image" shows it fitted instead, with pinch and
@@ -77,6 +78,7 @@ import com.cheshire.wallpaperswitcher.util.NotchPathUtil
 fun EnlargedImageDialog(
     images: List<Wallpaper>,
     startIndex: Int,
+    flippedName: String?,
     favoriteNames: Set<String>,
     trashNames: Set<String>,
     notchSettings: NotchSettings,
@@ -101,6 +103,7 @@ fun EnlargedImageDialog(
         ViewerContent(
             pages = pages,
             startIndex = startIndex.coerceIn(pages.indices),
+            flippedName = flippedName,
             infos = infos,
             loadInfo = { uri -> if (uri !in infos) infos[uri] = loadInfo(uri) },
             favoriteNames = favoriteNames,
@@ -129,6 +132,7 @@ fun EnlargedImageDialog(
 private fun ViewerContent(
     pages: List<Wallpaper>,
     startIndex: Int,
+    flippedName: String?,
     infos: Map<Uri, ImageInfo>,
     loadInfo: suspend (Uri) -> Unit,
     favoriteNames: Set<String>,
@@ -141,8 +145,13 @@ private fun ViewerContent(
 ) {
     val pagerState = rememberPagerState(initialPage = startIndex) { pages.size }
     var asWallpaper by remember { mutableStateOf(true) }
-    // The pages shown flipped. Each image starts unflipped.
-    val flippedPages = remember { mutableStateSetOf<Int>() }
+    // The pages shown flipped.
+    val flippedPages =
+        remember {
+            mutableStateSetOf<Int>().apply {
+                pages.indexOfFirst { it.name == flippedName }.takeIf { it >= 0 }?.let { add(it) }
+            }
+        }
     // While the current image is zoomed in, a drag pans it instead of turning the page.
     var zoomed by remember { mutableStateOf(false) }
     var showUI by remember { mutableStateOf(true) }
@@ -375,7 +384,8 @@ private fun ZoomableImage(
                 Modifier
                     .fillMaxSize()
                     .transformable(state = state, canPan = { isZoomed })
-                    .pointerInput(uri) {
+                    // Restarted when the sizes change, since zoomTo is the one from when the handler started.
+                    .pointerInput(uri, imageWidth, imageHeight, width, height) {
                         detectTapGestures(
                             onTap = { onTap() },
                             onDoubleTap = { tap -> if (scale > 1.05f) zoomTo(1f, center) else zoomTo(3f, tap) },
@@ -407,6 +417,7 @@ private fun ViewerContentPreview() {
         ViewerContent(
             pages = listOf(Wallpaper(Uri.EMPTY, "pano_3.jpg")),
             startIndex = 0,
+            flippedName = null,
             infos = mapOf(Uri.EMPTY to ImageInfo(sizeBytes = 450_000, width = 7000, height = 2000)),
             loadInfo = {},
             favoriteNames = setOf("pano_3.jpg"),
