@@ -13,10 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -73,12 +70,10 @@ fun PanoramaView(
         val imageWidthPx = (heightPx * aspect).roundToInt()
 
         val scrollState = remember(uri) { ScrollState(0) }
-        var centred by remember(uri) { mutableStateOf(false) }
+        // Centred to start with, and again whenever the view changes size. Centring only once would leave it at an
+        // edge after a first layout at another size, as a dialog's window can have.
         LaunchedEffect(uri, scrollState.maxValue) {
-            if (!centred && scrollState.maxValue > 0) {
-                scrollState.scrollTo(scrollState.maxValue / 2)
-                centred = true
-            }
+            if (scrollState.maxValue > 0) scrollState.scrollTo(scrollState.maxValue / 2)
         }
         // Decode no taller than 1440 px: plenty for a preview, and a 7680×2160 panorama stays near 30 MB.
         val decodeHeight = min(heightPx, 1440)
