@@ -102,6 +102,8 @@ fun ImageGridScreen(
     onSortOptionChange: (SortOption) -> Unit = {},
     showHideTrashOption: Boolean = true,
     initialHideTrash: Boolean = true,
+    // Shown in place of the Hide Trash chip, left of the image count.
+    header: (@Composable () -> Unit)? = null,
 ) {
     var selectedImage by remember { mutableStateOf<Wallpaper?>(null) }
     val gridState = rememberLazyGridState()
@@ -229,7 +231,9 @@ fun ImageGridScreen(
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (showHideTrashOption) {
+                if (header != null) {
+                    Box(modifier = Modifier.weight(1f)) { header() }
+                } else if (showHideTrashOption) {
                     LazyRow(
                         modifier = Modifier.weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -5,6 +5,10 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -26,10 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.cheshire.wallpaperswitcher.ui.components.AppBottomBar
 import com.cheshire.wallpaperswitcher.ui.components.AppTopBar
 import com.cheshire.wallpaperswitcher.ui.screens.DashboardScreen
-import com.cheshire.wallpaperswitcher.ui.screens.ImageGridScreen
 import com.cheshire.wallpaperswitcher.ui.screens.LibraryScreen
 import com.cheshire.wallpaperswitcher.ui.screens.NotchSettingsScreen
 import com.cheshire.wallpaperswitcher.ui.screens.SettingsScreen
@@ -42,9 +44,7 @@ enum class Screen(
     val title: String,
 ) {
     Dashboard("Wallpaper Switcher"),
-    Queue("Upcoming Queue"),
     Library("Library"),
-    History("History"),
     Settings("Settings"),
     Notch("Notch Settings"),
     ;
@@ -99,16 +99,9 @@ fun MainAppShell(viewModel: WallpaperViewModel) {
                 AppTopBar(
                     currentScreen = currentScreen,
                     onOpenSettings = { currentScreen = Screen.Settings },
+                    // Until a folder is chosen, the Library would be empty.
+                    onOpenLibrary = if (viewModel.folderUri != null) ({ currentScreen = Screen.Library }) else null,
                     onBack = { currentScreen.parent()?.let { currentScreen = it } },
-                )
-            }
-        },
-        bottomBar = {
-            if (currentScreen != Screen.Settings && currentScreen != Screen.Notch) {
-                AppBottomBar(
-                    currentScreen = currentScreen,
-                    viewModel = viewModel,
-                    onNavigate = { currentScreen = it },
                 )
             }
         },
@@ -138,13 +131,19 @@ fun MainAppShell(viewModel: WallpaperViewModel) {
     ) { innerPadding ->
         val contentPadding = if (currentScreen == Screen.Notch) PaddingValues(0.dp) else innerPadding
         Box(modifier = Modifier.padding(contentPadding)) {
-            NavigationHost(
-                currentScreen = currentScreen,
-                viewModel = viewModel,
-                onSelectFolder = { launcher.launch(null) },
-                onOpenLivePicker = { context.startActivity(viewModel.livePickerIntent()) },
-                onNavigate = { currentScreen = it },
-            )
+            AnimatedContent(
+                targetState = currentScreen,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "screen",
+            ) { screen ->
+                NavigationHost(
+                    currentScreen = screen,
+                    viewModel = viewModel,
+                    onSelectFolder = { launcher.launch(null) },
+                    onOpenLivePicker = { context.startActivity(viewModel.livePickerIntent()) },
+                    onNavigate = { currentScreen = it },
+                )
+            }
         }
     }
 }
@@ -167,31 +166,10 @@ fun NavigationHost(
             )
         }
 
-        Screen.Queue -> {
-            ImageGridScreen(
-                images = viewModel.shuffledQueue,
-                viewModel = viewModel,
-                onBack = { onNavigate(Screen.Dashboard) },
-                showSort = false,
-                showHideTrashOption = false,
-            )
-        }
-
         Screen.Library -> {
             LibraryScreen(
                 viewModel = viewModel,
                 onBack = { onNavigate(Screen.Dashboard) },
-            )
-        }
-
-        Screen.History -> {
-            ImageGridScreen(
-                images = viewModel.historyImages,
-                viewModel = viewModel,
-                onBack = { onNavigate(Screen.Dashboard) },
-                currentSortOption = viewModel.historySortOption,
-                onSortOptionChange = viewModel::updateHistorySortOption,
-                initialHideTrash = false,
             )
         }
 
