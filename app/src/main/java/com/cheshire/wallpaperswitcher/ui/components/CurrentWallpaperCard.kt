@@ -1,144 +1,82 @@
 package com.cheshire.wallpaperswitcher.ui.components
 
 import android.net.Uri
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.cheshire.wallpaperswitcher.data.ImageInfo
 
+/** What the card draws. A change of any of them crossfades. */
+private data class ShownImage(
+    val uri: Uri?,
+    val aspect: Float?,
+    val isFlipped: Boolean,
+)
+
+/**
+ * The current wallpaper at the card's full height, panned by dragging sideways as the home screen scrolls it, with
+ * its name and size under it. [dimmed] while the engine is off, so the card over it stands out.
+ */
 @Composable
 fun CurrentWallpaperCard(
-    modifier: Modifier = Modifier,
     name: String?,
     uri: Uri?,
     info: ImageInfo,
-    isFavorite: Boolean,
-    isInTrash: Boolean,
     isFlipped: Boolean,
-    onToggleFavorite: () -> Unit,
-    onToggleTrash: () -> Unit,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    dimmed: Boolean = false,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        // Thumbnail Card containing Image and Icons
         ElevatedCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .aspectRatio(0.7f)
-                    .clickable { onClick() },
+                    .weight(1f)
+                    .alpha(if (dimmed) 0.35f else 1f),
             shape = RoundedCornerShape(28.dp),
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                // Layer 1: The Image
-                AsyncImage(
-                    model = uri,
-                    contentDescription = "Current Wallpaper",
-                    modifier =
-                        Modifier.fillMaxSize().graphicsLayer(
-                            scaleX = if (isFlipped) -1f else 1f,
-                        ),
-                    contentScale = ContentScale.Crop,
+            Crossfade(targetState = ShownImage(uri, info.aspect, isFlipped), label = "wallpaper") { image ->
+                PanoramaView(
+                    uri = image.uri,
+                    aspect = image.aspect,
+                    isFlipped = image.isFlipped,
+                    modifier = Modifier.fillMaxSize(),
+                    onTap = onClick,
                 )
-                // Layer 2: Action Buttons (Bottom Layer inside Thumb)
-                Row(
-                    modifier =
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    // Favorite Toggle Button
-                    FilledTonalIconButton(
-                        onClick = onToggleFavorite,
-                        colors =
-                            if (isFavorite) {
-                                IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            } else {
-                                IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = Color.Black.copy(alpha = 0.4f),
-                                    contentColor = Color.White,
-                                )
-                            },
-                    ) {
-                        Icon(
-                            if (isFavorite) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
-                            contentDescription = "Favorite",
-                        )
-                    }
-
-                    // Remove Toggle Button
-                    FilledTonalIconButton(
-                        onClick = onToggleTrash,
-                        colors =
-                            if (isInTrash) {
-                                IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f),
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                )
-                            } else {
-                                IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = Color.Black.copy(alpha = 0.4f),
-                                    contentColor = Color.White,
-                                )
-                            },
-                    ) {
-                        Icon(
-                            if (isInTrash) Icons.Default.Delete else Icons.Outlined.Delete,
-                            contentDescription = "Trash",
-                        )
-                    }
-                }
             }
         }
 
-        // Information Section (Outside the card, below the thumbnail)
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = 16.dp, start = 8.dp, end = 8.dp),
+                    .padding(top = 12.dp, start = 8.dp, end = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             SelectionContainer {
                 Text(
-                    text = name ?: "Unknown Wallpaper",
+                    text = name ?: "No wallpaper yet",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -151,5 +89,20 @@ fun CurrentWallpaperCard(
                 }
             }
         }
+    }
+}
+
+@Preview(widthDp = 360, heightDp = 560)
+@Composable
+private fun CurrentWallpaperCardPreview() {
+    MaterialTheme {
+        CurrentWallpaperCard(
+            name = "pano_3.jpg",
+            uri = null,
+            info = ImageInfo(sizeBytes = 450_000, width = 7000, height = 2000),
+            isFlipped = false,
+            onClick = {},
+            modifier = Modifier.height(540.dp),
+        )
     }
 }

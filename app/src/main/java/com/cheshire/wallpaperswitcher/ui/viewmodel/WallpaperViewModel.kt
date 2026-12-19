@@ -152,7 +152,11 @@ class WallpaperViewModel
                 switcher.current
                     .map { it?.wallpaper?.uri }
                     .distinctUntilChanged()
-                    .collectLatest { uri -> currentImageInfo = uri?.let { getImageInfo(it) } ?: ImageInfo() }
+                    .collectLatest { uri ->
+                        // Cleared first, so the new image is never shown with the old one's size.
+                        currentImageInfo = ImageInfo()
+                        currentImageInfo = uri?.let { getImageInfo(it) } ?: ImageInfo()
+                    }
             }
 
             viewModelScope.launch {

@@ -1,7 +1,6 @@
 package com.cheshire.wallpaperswitcher.ui
 
 import android.content.Intent
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,8 +11,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FabPosition
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -104,29 +101,6 @@ fun MainAppShell(viewModel: WallpaperViewModel) {
                     onOpenLibrary = if (viewModel.folderUri != null) ({ currentScreen = Screen.Library }) else null,
                     onBack = { currentScreen.parent()?.let { currentScreen = it } },
                 )
-            }
-        },
-        floatingActionButtonPosition = FabPosition.Center,
-        floatingActionButton = {
-            if (currentScreen == Screen.Dashboard && viewModel.folderUri != null) {
-                ExtendedFloatingActionButton(
-                    onClick = {
-                        if (!viewModel.isEngineEnabled) {
-                            Toast
-                                .makeText(
-                                    context,
-                                    "Please enable the engine first",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                        } else {
-                            viewModel.nextWallpaper()
-                        }
-                    },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ) {
-                    Text(text = "Next Wallpaper")
-                }
             }
         },
     ) { innerPadding ->

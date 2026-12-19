@@ -132,7 +132,7 @@ Found during the design review. Line numbers are as of commit `233668c`.
 
 ## Features
 
-- [ ] **Preview the scrolling, not a crop.** The dashboard card fills a 0.7 aspect ratio with `ContentScale.Crop`
+- [x] **Preview the scrolling, not a crop.** The dashboard card fills a 0.7 aspect ratio with `ContentScale.Crop`
   ([CurrentWallpaperCard.kt:58](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/CurrentWallpaperCard.kt#L58),
   [:71](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/CurrentWallpaperCard.kt#L71)),
   so a 7680×2160 panorama shows only its middle 20%. On the phone the engine scrolls across the whole width.
@@ -189,7 +189,7 @@ wider images the way the home screen will, and take fewer steps.
   "Reset Seen History" and "Restart Engine" are named after what the code does, not what you get.
 - [x] **Two spellings of favorites:** "Favorites" in the Library tab, "Favourites" in Settings
   ([SettingsScreen.kt:103](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/SettingsScreen.kt#L103)).
-- [ ] **The dashboard image is a fixed 0.7 ratio with buttons on it**
+- [x] **The dashboard image is a fixed 0.7 ratio with buttons on it**
   ([CurrentWallpaperCard.kt:58](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/CurrentWallpaperCard.kt#L58)),
   so on a tall phone there's empty space under it. With the engine off, the dashboard is an empty screen with a card
   and a Next button that only shows a toast
