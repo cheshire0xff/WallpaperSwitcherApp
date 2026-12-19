@@ -195,6 +195,8 @@ fun NavigationHost(
                 images = viewModel.historyImages,
                 viewModel = viewModel,
                 onBack = { onNavigate(Screen.Dashboard) },
+                currentSortOption = viewModel.historySortOption,
+                onSortOptionChange = viewModel::updateHistorySortOption,
                 initialHideToRemove = false,
             )
         }

@@ -33,7 +33,7 @@ Found during the design review. Line numbers are as of commit `233668c`.
 
 ### Library and sorting
 
-- [ ] **History's Sort menu does nothing.** The History screen doesn't pass `currentSortOption` / `onSortOptionChange`
+- [x] **History's Sort menu does nothing.** The History screen doesn't pass `currentSortOption` / `onSortOptionChange`
   ([MainAppShell.kt:183](app/src/main/java/com/cheshire/wallpaperswitcher/ui/MainAppShell.kt#L183)),
   and `updateHistorySortOption` is never called.
 - [ ] **"Newest First" / "Oldest First" in All Images isn't sorted by date.** It uses whatever order the
