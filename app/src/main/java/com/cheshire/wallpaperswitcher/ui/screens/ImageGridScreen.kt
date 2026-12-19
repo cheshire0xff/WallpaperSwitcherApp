@@ -78,6 +78,7 @@ import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Precision
+import com.cheshire.wallpaperswitcher.data.Wallpaper
 import com.cheshire.wallpaperswitcher.ui.components.EnlargedImageDialog
 import com.cheshire.wallpaperswitcher.ui.components.FOLDER_ACCESS_LOST_TEXT
 import com.cheshire.wallpaperswitcher.ui.viewmodel.SortOption
@@ -93,7 +94,7 @@ import kotlin.math.floor
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ImageGridScreen(
-    images: List<Pair<Uri, String>>,
+    images: List<Wallpaper>,
     viewModel: WallpaperViewModel,
     onBack: () -> Unit,
     showSort: Boolean = true,
@@ -102,7 +103,7 @@ fun ImageGridScreen(
     showHideToRemoveOption: Boolean = true,
     initialHideToRemove: Boolean = true,
 ) {
-    var selectedImage by remember { mutableStateOf<Pair<Uri, String>?>(null) }
+    var selectedImage by remember { mutableStateOf<Wallpaper?>(null) }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
 
@@ -119,11 +120,11 @@ fun ImageGridScreen(
                 if (searchQuery.isBlank()) {
                     images
                 } else {
-                    images.filter { it.second.contains(searchQuery, ignoreCase = true) }
+                    images.filter { it.name.contains(searchQuery, ignoreCase = true) }
                 }
 
             if (hideToRemove) {
-                base.filter { it.second !in viewModel.toRemoveNames }
+                base.filter { it.name !in viewModel.toRemoveNames }
             } else {
                 base
             }
@@ -184,11 +185,11 @@ fun ImageGridScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(filteredImages.take(20)) { imagePair ->
+                items(filteredImages.take(20)) { image ->
                     ListItem(
                         headlineContent = {
                             Text(
-                                imagePair.second,
+                                image.name,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -198,7 +199,7 @@ fun ImageGridScreen(
                                 model =
                                     ImageRequest
                                         .Builder(LocalContext.current)
-                                        .data(imagePair.first)
+                                        .data(image.uri)
                                         .size(100, 100)
                                         .precision(Precision.INEXACT)
                                         .build(),
@@ -212,7 +213,7 @@ fun ImageGridScreen(
                         },
                         modifier =
                             Modifier.clickable {
-                                selectedImage = imagePair
+                                selectedImage = image
                                 isSearchActive = false
                                 scope.launch { gridState.scrollToItem(0) }
                             },
@@ -299,11 +300,11 @@ fun ImageGridScreen(
 
     selectedImage?.let { image ->
         EnlargedImageDialog(
-            imagePair = image,
+            wallpaper = image,
             onDismiss = { selectedImage = null },
             viewModel = viewModel,
             onSetWallpaper = { request ->
-                viewModel.setWallpaper(request, image.second)
+                viewModel.setWallpaper(request, image.name)
                 selectedImage = null
                 onBack()
             },
@@ -363,9 +364,9 @@ private fun SearchBarTrailingIcons(
 
 @Composable
 private fun WallpaperGrid(
-    images: List<Pair<Uri, String>>,
+    images: List<Wallpaper>,
     gridState: LazyGridState,
-    onImageClick: (Pair<Uri, String>) -> Unit,
+    onImageClick: (Wallpaper) -> Unit,
 ) {
     val context = LocalContext.current
 
@@ -379,14 +380,14 @@ private fun WallpaperGrid(
     ) {
         items(
             items = images,
-            key = { it.second },
+            key = { it.name },
             contentType = { "wallpaper_item" },
-        ) { imagePair ->
+        ) { image ->
             val request =
-                remember(imagePair.first) {
+                remember(image.uri) {
                     ImageRequest
                         .Builder(context)
-                        .data(imagePair.first)
+                        .data(image.uri)
                         .size(300, 500)
                         .precision(Precision.INEXACT)
                         // Optimization: Use RGB_565 for thumbnails.
@@ -402,11 +403,11 @@ private fun WallpaperGrid(
 
             AsyncImage(
                 model = request,
-                contentDescription = imagePair.second,
+                contentDescription = image.name,
                 modifier =
                     Modifier
                         .aspectRatio(0.6f)
-                        .clickable { onImageClick(imagePair) },
+                        .clickable { onImageClick(image) },
                 contentScale = ContentScale.Crop,
             )
         }

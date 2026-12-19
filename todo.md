@@ -139,7 +139,7 @@ Found during the design review. Line numbers are as of commit `233668c`.
 Added 2026-12-19, after phases 1–3. Line numbers are as of `0cb2519`. The goal: switching works without the app's
 screen open, so a schedule, a Quick Settings tile or the engine could use it later, and each piece of state has one owner.
 
-- [ ] **Images are `Pair<Uri, String>`.** `.first` and `.second` hide what they mean, in 19 places. Image info is kept
+- [x] **Images are `Pair<Uri, String>`.** `.first` and `.second` hide what they mean, in 19 places. Image info is kept
   as display strings ("0.23 MB", "4000x1200"), and the viewer splits the dimensions string to get numbers back
   ([EnlargedImageDialog.kt:109](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/EnlargedImageDialog.kt#L109)).
 - [ ] **The WallpaperManager calls are spread out.** The engine check is a private function in

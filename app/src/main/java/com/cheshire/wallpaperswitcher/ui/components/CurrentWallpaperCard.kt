@@ -34,14 +34,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.cheshire.wallpaperswitcher.ui.viewmodel.WallpaperMetadata
+import com.cheshire.wallpaperswitcher.data.ImageInfo
 
 @Composable
 fun CurrentWallpaperCard(
     modifier: Modifier = Modifier,
     name: String?,
     uri: Uri?,
-    metadata: WallpaperMetadata,
+    info: ImageInfo,
     isFavorite: Boolean,
     isToRemove: Boolean,
     isFlipped: Boolean,
@@ -146,14 +146,9 @@ fun CurrentWallpaperCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.alpha(0.7f),
             ) {
-                Text(
-                    text = metadata.fileSizeMb,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-                Text(
-                    text = metadata.dimensions,
-                    style = MaterialTheme.typography.labelSmall,
-                )
+                info.displayParts().forEach { part ->
+                    Text(text = part, style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
     }

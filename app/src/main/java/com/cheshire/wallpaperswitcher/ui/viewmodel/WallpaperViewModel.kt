@@ -8,20 +8,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.cheshire.wallpaperswitcher.data.ImageInfo
 import com.cheshire.wallpaperswitcher.data.NotchSettings
 import com.cheshire.wallpaperswitcher.data.SetImageRequest
+import com.cheshire.wallpaperswitcher.data.Wallpaper
 import com.cheshire.wallpaperswitcher.data.WallpaperRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
-data class WallpaperMetadata(
-    val fileSizeMb: String = "0.0 MB",
-    val dimensions: String = "0x0",
-)
 
 enum class SortOption(
     val displayName: String,
@@ -42,7 +37,7 @@ class WallpaperViewModel
 
         var folderUri by mutableStateOf<Uri?>(null)
             private set
-        var cachedImages by mutableStateOf<List<Pair<Uri, String>>>(emptyList())
+        var cachedImages by mutableStateOf<List<Wallpaper>>(emptyList())
             private set
         var isCaching by mutableStateOf(false)
             private set
@@ -56,7 +51,7 @@ class WallpaperViewModel
             private set
         var currentWallpaperFlipped by mutableStateOf(false)
             private set
-        var currentMetadata by mutableStateOf(WallpaperMetadata())
+        var currentImageInfo by mutableStateOf(ImageInfo())
             private set
         var seenImageNames by mutableStateOf<Set<String>>(emptySet())
             private set
@@ -83,15 +78,15 @@ class WallpaperViewModel
         var notchSettings by mutableStateOf(NotchSettings())
             private set
 
-        // Map of filename -> Uri for quick lookup, derived from cachedImages
+        // The images by file name, to look up the lists of names
         private val imageMap by derivedStateOf {
-            cachedImages.associate { it.second to it.first }
+            cachedImages.associateBy { it.name }
         }
 
-        private fun List<Pair<Uri, String>>.applySort(option: SortOption): List<Pair<Uri, String>> =
+        private fun List<Wallpaper>.applySort(option: SortOption): List<Wallpaper> =
             when (option) {
-                SortOption.NAME_ASC -> sortedBy { it.second }
-                SortOption.NAME_DESC -> sortedByDescending { it.second }
+                SortOption.NAME_ASC -> sortedBy { it.name }
+                SortOption.NAME_DESC -> sortedByDescending { it.name }
                 SortOption.TIME_ADDED_ASC -> this
                 SortOption.TIME_ADDED_DESC -> reversed()
             }
@@ -102,19 +97,19 @@ class WallpaperViewModel
 
         // Derived states for library screens to avoid re-mapping on every recomposition
         val favoriteImages by derivedStateOf {
-            favoriteNames.mapNotNull { name -> imageMap[name]?.let { it to name } }.applySort(favoritesSortOption)
+            favoriteNames.mapNotNull { imageMap[it] }.applySort(favoritesSortOption)
         }
 
         val historyImages by derivedStateOf {
-            seenImageNames.mapNotNull { name -> imageMap[name]?.let { it to name } }.applySort(historySortOption)
+            seenImageNames.mapNotNull { imageMap[it] }.applySort(historySortOption)
         }
 
         val toRemoveImages by derivedStateOf {
-            toRemoveNames.mapNotNull { name -> imageMap[name]?.let { it to name } }.applySort(toRemoveSortOption)
+            toRemoveNames.mapNotNull { imageMap[it] }.applySort(toRemoveSortOption)
         }
 
         // Exposed for the images screen
-        var shuffledQueue by mutableStateOf<List<Pair<Uri, String>>>(emptyList())
+        var shuffledQueue by mutableStateOf<List<Wallpaper>>(emptyList())
             private set
 
         // Manages the shuffling and non-repeating queue logic
@@ -133,7 +128,7 @@ class WallpaperViewModel
                 notchSettings = repository.getNotchSettings().first()
 
                 folderUri?.let { refreshCache() }
-                currentWallpaperUri?.let { updateMetadata(it) }
+                currentWallpaperUri?.let { updateImageInfo(it) }
                 updateLockScreenStatus()
             }
         }
@@ -191,31 +186,31 @@ class WallpaperViewModel
         }
 
         private suspend fun setInitialWallpaper() {
-            val pair = playlist.getNext() ?: return
+            val wallpaper = playlist.getNext() ?: return
             shuffledQueue = playlist.getQueue()
-            currentWallpaperUri = pair.first
-            currentWallpaperName = pair.second
+            currentWallpaperUri = wallpaper.uri
+            currentWallpaperName = wallpaper.name
             currentWallpaperFlipped = false
 
-            markAsSeen(pair.second)
-            repository.updateCurrentWallpaper(pair.first, pair.second, false)
-            updateMetadata(pair.first)
+            markAsSeen(wallpaper.name)
+            repository.updateCurrentWallpaper(wallpaper.uri, wallpaper.name, false)
+            updateImageInfo(wallpaper.uri)
         }
 
         fun nextWallpaper() {
             if (cachedImages.isEmpty()) return
             viewModelScope.launch {
-                val pair =
+                val wallpaper =
                     playlist.getNext() ?: run {
                         clearSeen()
                         playlist.getNext() ?: return@launch
                     }
-                markAsSeen(pair.second)
-                repository.updateCurrentWallpaper(pair.first, pair.second, false)
-                updateMetadata(pair.first)
+                markAsSeen(wallpaper.name)
+                repository.updateCurrentWallpaper(wallpaper.uri, wallpaper.name, false)
+                updateImageInfo(wallpaper.uri)
                 shuffledQueue = playlist.getQueue()
-                currentWallpaperUri = pair.first
-                currentWallpaperName = pair.second
+                currentWallpaperUri = wallpaper.uri
+                currentWallpaperName = wallpaper.name
                 currentWallpaperFlipped = false
             }
         }
@@ -231,7 +226,7 @@ class WallpaperViewModel
 
                 markAsSeen(name)
                 repository.updateCurrentWallpaper(request.uri, name, request.isFlipped)
-                updateMetadata(request.uri)
+                updateImageInfo(request.uri)
 
                 // Remove from queue if it was there
                 playlist.removeFromQueue(request.uri)
@@ -250,16 +245,11 @@ class WallpaperViewModel
             }
         }
 
-        private suspend fun updateMetadata(uri: Uri) {
-            currentMetadata = fetchMetadata(uri)
+        private suspend fun updateImageInfo(uri: Uri) {
+            currentImageInfo = getImageInfo(uri)
         }
 
-        suspend fun fetchMetadata(uri: Uri): WallpaperMetadata =
-            coroutineScope {
-                val res = async { repository.getImageResolution(uri) }
-                val sizeMb = async { repository.getImageSize(uri) }
-                WallpaperMetadata(sizeMb.await(), res.await())
-            }
+        suspend fun getImageInfo(uri: Uri): ImageInfo = repository.getImageInfo(uri)
 
         private suspend fun markAsSeen(name: String) {
             if (name !in seenImageNames) {
@@ -348,16 +338,16 @@ class WallpaperViewModel
  * It automatically regens the queue when empty based on the unseen subset.
  */
 private class WallpaperPlaylist {
-    private var allImages: List<Pair<Uri, String>> = emptyList()
+    private var allImages: List<Wallpaper> = emptyList()
     private var seenNames: Set<String> = emptySet()
     private var toRemoveNames: Set<String> = emptySet()
-    private val queue = mutableListOf<Pair<Uri, String>>()
+    private val queue = mutableListOf<Wallpaper>()
 
     /**
      * Updates the master list and history, and regenerates the queue.
      */
     fun updateData(
-        all: List<Pair<Uri, String>>,
+        all: List<Wallpaper>,
         seen: Set<String>,
         toRemove: Set<String>,
     ) {
@@ -378,12 +368,12 @@ private class WallpaperPlaylist {
     fun updateToRemoveNames(toRemove: Set<String>) {
         toRemoveNames = toRemove
         // Remove any newly added 'toRemove' items from the active queue
-        queue.removeAll { it.second in toRemoveNames }
+        queue.removeAll { it.name in toRemoveNames }
     }
 
     private fun regenerateQueue() {
         queue.clear()
-        queue.addAll(allImages.filter { it.second !in seenNames && it.second !in toRemoveNames }.shuffled())
+        queue.addAll(allImages.filter { it.name !in seenNames && it.name !in toRemoveNames }.shuffled())
     }
 
     /**
@@ -391,16 +381,16 @@ private class WallpaperPlaylist {
      * If the queue is empty, it attempts to regenerate from unseen images.
      * Returns null only if NO unseen images exist.
      */
-    fun getNext(): Pair<Uri, String>? {
+    fun getNext(): Wallpaper? {
         if (queue.isEmpty()) {
             regenerateQueue()
         }
         return if (queue.isNotEmpty()) queue.removeAt(0) else null
     }
 
-    fun getQueue(): List<Pair<Uri, String>> = queue.toList()
+    fun getQueue(): List<Wallpaper> = queue.toList()
 
     fun removeFromQueue(uri: Uri) {
-        queue.removeAll { it.first == uri }
+        queue.removeAll { it.uri == uri }
     }
 }

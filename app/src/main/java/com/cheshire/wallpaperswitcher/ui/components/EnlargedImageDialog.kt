@@ -56,8 +56,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.cheshire.wallpaperswitcher.data.ImageInfo
 import com.cheshire.wallpaperswitcher.data.SetImageRequest
-import com.cheshire.wallpaperswitcher.ui.viewmodel.WallpaperMetadata
+import com.cheshire.wallpaperswitcher.data.Wallpaper
 import com.cheshire.wallpaperswitcher.ui.viewmodel.WallpaperViewModel
 
 /**
@@ -66,15 +67,15 @@ import com.cheshire.wallpaperswitcher.ui.viewmodel.WallpaperViewModel
  */
 @Composable
 fun EnlargedImageDialog(
-    imagePair: Pair<Uri, String>,
+    wallpaper: Wallpaper,
     viewModel: WallpaperViewModel,
     onDismiss: () -> Unit,
     onSetWallpaper: (SetImageRequest) -> Unit,
 ) {
     val context = LocalContext.current
-    var metadata by remember { mutableStateOf<WallpaperMetadata?>(null) }
+    var info by remember { mutableStateOf<ImageInfo?>(null) }
 
-    val name = imagePair.second
+    val name = wallpaper.name
     val isFavorite = name in viewModel.favoriteNames
     val isToRemove = name in viewModel.toRemoveNames
 
@@ -85,8 +86,8 @@ fun EnlargedImageDialog(
     var showUI by remember { mutableStateOf(true) }
     var showUseAsMenu by remember { mutableStateOf(false) }
 
-    LaunchedEffect(imagePair.first) {
-        metadata = viewModel.fetchMetadata(imagePair.first)
+    LaunchedEffect(wallpaper.uri) {
+        info = viewModel.getImageInfo(wallpaper.uri)
     }
 
     Dialog(
@@ -106,9 +107,8 @@ fun EnlargedImageDialog(
                         val newScale = (scale * zoomChange).coerceIn(1f, 5f)
 
                         // Calculate the actual image size as displayed by ContentScale.Fit
-                        val dimensions = metadata?.dimensions?.split("x")
-                        val iw = dimensions?.getOrNull(0)?.toFloatOrNull() ?: 0f
-                        val ih = dimensions?.getOrNull(1)?.toFloatOrNull() ?: 0f
+                        val iw = info?.width?.toFloat() ?: 0f
+                        val ih = info?.height?.toFloat() ?: 0f
                         val (imgW, imgH) =
                             if (iw > 0f && ih > 0f) {
                                 // Fitting calculations.
@@ -145,8 +145,8 @@ fun EnlargedImageDialog(
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     AsyncImage(
-                        model = imagePair.first,
-                        contentDescription = imagePair.second,
+                        model = wallpaper.uri,
+                        contentDescription = wallpaper.name,
                         modifier =
                             Modifier
                                 .fillMaxSize()
@@ -190,7 +190,7 @@ fun EnlargedImageDialog(
                         ) {
                             SelectionContainer {
                                 Text(
-                                    text = imagePair.second,
+                                    text = wallpaper.name,
                                     color = Color.White,
                                     style = MaterialTheme.typography.titleMedium,
                                     textAlign = TextAlign.Center,
@@ -198,7 +198,7 @@ fun EnlargedImageDialog(
                                 )
                             }
 
-                            metadata?.let { meta ->
+                            info?.let { info ->
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier =
@@ -206,16 +206,13 @@ fun EnlargedImageDialog(
                                             .alpha(0.8f)
                                             .padding(top = 4.dp),
                                 ) {
-                                    Text(
-                                        text = meta.fileSizeMb,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                    )
-                                    Text(
-                                        text = meta.dimensions,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                    )
+                                    info.displayParts().forEach { part ->
+                                        Text(
+                                            text = part,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                        )
+                                    }
                                 }
                             }
 
@@ -254,7 +251,7 @@ fun EnlargedImageDialog(
                                             onClick = {
                                                 onSetWallpaper(
                                                     SetImageRequest(
-                                                        uri = imagePair.first,
+                                                        uri = wallpaper.uri,
                                                         isFlipped = isFlipped,
                                                     ),
                                                 )
@@ -268,7 +265,7 @@ fun EnlargedImageDialog(
                                                 val appContext = context.applicationContext
                                                 viewModel.setLockScreenOnly(
                                                     SetImageRequest(
-                                                        uri = imagePair.first,
+                                                        uri = wallpaper.uri,
                                                         isFlipped = isFlipped,
                                                     ),
                                                 ) { success ->

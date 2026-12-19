@@ -139,10 +139,10 @@ class WallpaperRepositoryTest {
             assertEquals("content://test/dir", result.folderUri.toString())
             assertEquals(12345L, result.lastModified)
             assertEquals(2, result.images.size)
-            assertEquals("content://uri1", result.images[0].first.toString())
-            assertEquals("image1.jpg", result.images[0].second)
-            assertEquals("content://uri2", result.images[1].first.toString())
-            assertEquals("image2.png", result.images[1].second)
+            assertEquals("content://uri1", result.images[0].uri.toString())
+            assertEquals("image1.jpg", result.images[0].name)
+            assertEquals("content://uri2", result.images[1].uri.toString())
+            assertEquals("image2.png", result.images[1].name)
         }
 
     @Test

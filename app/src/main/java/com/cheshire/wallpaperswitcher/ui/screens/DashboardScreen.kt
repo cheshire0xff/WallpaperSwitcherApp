@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.cheshire.wallpaperswitcher.data.Wallpaper
 import com.cheshire.wallpaperswitcher.ui.components.CurrentWallpaperCard
 import com.cheshire.wallpaperswitcher.ui.components.EngineEnableCard
 import com.cheshire.wallpaperswitcher.ui.components.EngineStatusSection
@@ -43,7 +44,7 @@ fun DashboardScreen(
         val name = viewModel.currentWallpaperName
         if (uri != null && name != null) {
             EnlargedImageDialog(
-                imagePair = uri to name,
+                wallpaper = Wallpaper(uri, name),
                 viewModel = viewModel,
                 onDismiss = { showEnlarged = false },
                 onSetWallpaper = { request ->
@@ -89,7 +90,7 @@ fun DashboardScreen(
             CurrentWallpaperCard(
                 name = viewModel.currentWallpaperName,
                 uri = viewModel.currentWallpaperUri,
-                metadata = viewModel.currentMetadata,
+                info = viewModel.currentImageInfo,
                 isFavorite = viewModel.currentWallpaperName in viewModel.favoriteNames,
                 isToRemove = viewModel.currentWallpaperName in viewModel.toRemoveNames,
                 isFlipped = viewModel.currentWallpaperFlipped,

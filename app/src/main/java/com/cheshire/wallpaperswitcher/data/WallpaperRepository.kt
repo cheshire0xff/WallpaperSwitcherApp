@@ -31,7 +31,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -48,7 +47,7 @@ private const val TO_REMOVE_FILE = "to_remove.txt"
 data class CacheData(
     val folderUri: Uri? = null,
     val lastModified: Long? = null,
-    val images: List<Pair<Uri, String>> = emptyList(),
+    val images: List<Wallpaper> = emptyList(),
 )
 
 data class NotchSettings(
@@ -223,7 +222,7 @@ class WallpaperRepository
                 mutexFor(CACHE_FILE_NAME).withLock {
                     var folderUri: Uri? = null
                     var lastModified: Long? = null
-                    val list = mutableListOf<Pair<Uri, String>>()
+                    val list = mutableListOf<Wallpaper>()
                     try {
                         File(baseDir, OLD_CACHE_FILE_NAME).delete()
                         atomicFile(CACHE_FILE_NAME).openRead().bufferedReader().useLines { lines ->
@@ -240,7 +239,7 @@ class WallpaperRepository
                                     line.isNotBlank() && !line.startsWith("#") -> {
                                         val parts = line.split("|", limit = 2)
                                         if (parts.size == 2) {
-                                            list.add(parts[0].toUri() to parts[1])
+                                            list.add(Wallpaper(parts[0].toUri(), parts[1]))
                                         }
                                     }
                                 }
@@ -254,9 +253,9 @@ class WallpaperRepository
             }
 
         /** Lists the folder's images, oldest first by last-modified date, and saves the list as the cache. */
-        suspend fun refreshCache(uri: Uri): List<Pair<Uri, String>> =
+        suspend fun refreshCache(uri: Uri): List<Wallpaper> =
             withContext(ioDispatcher) {
-                var newList = emptyList<Pair<Uri, String>>()
+                var newList = emptyList<Wallpaper>()
                 try {
                     val childrenUri =
                         DocumentsContract.buildChildDocumentsUriUsingTree(
@@ -283,14 +282,14 @@ class WallpaperRepository
                                 cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                             val modifiedCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
 
-                            val found = mutableListOf<Pair<Long, Pair<Uri, String>>>()
+                            val found = mutableListOf<Pair<Long, Wallpaper>>()
                             while (cursor.moveToNext()) {
                                 val name = cursor.getString(nameCol) ?: ""
                                 if (imageExtensions.any { name.endsWith(it, ignoreCase = true) }) {
                                     val docId = cursor.getString(idCol)
                                     val modified =
                                         if (modifiedCol >= 0 && !cursor.isNull(modifiedCol)) cursor.getLong(modifiedCol) else 0L
-                                    found.add(modified to (DocumentsContract.buildDocumentUriUsingTree(uri, docId) to name))
+                                    found.add(modified to Wallpaper(DocumentsContract.buildDocumentUriUsingTree(uri, docId), name))
                                 }
                             }
                             // The sort order the grid calls "Oldest First". Stable, so ties keep the provider's order.
@@ -308,7 +307,7 @@ class WallpaperRepository
         private suspend fun saveCacheToFile(
             folderUri: Uri,
             lastModified: Long?,
-            list: List<Pair<Uri, String>>,
+            list: List<Wallpaper>,
         ) = withContext(ioDispatcher) {
             mutexFor(CACHE_FILE_NAME).withLock {
                 try {
@@ -331,37 +330,33 @@ class WallpaperRepository
             }
         }
 
-        suspend fun getImageResolution(uri: Uri): String =
+        /** The image's file size and pixel size. Reads only the image's header, not the whole image. */
+        suspend fun getImageInfo(uri: Uri): ImageInfo =
             withContext(ioDispatcher) {
-                var size = "Unknown"
+                var sizeBytes: Long? = null
+                var width: Int? = null
+                var height: Int? = null
                 try {
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        BitmapFactory.decodeStream(input, null, options)
-                        size = "${options.outWidth}x${options.outHeight}"
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error getting image resolution: ${e.message}")
-                }
-                size
-            }
-
-        suspend fun getImageSize(uri: Uri): String =
-            withContext(ioDispatcher) {
-                var sizeMb = "0.0 MB"
-                try {
-                    context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                        val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-                        if (cursor.moveToFirst() && sizeIndex != -1) {
-                            val sizeBytes = cursor.getLong(sizeIndex)
-                            sizeMb =
-                                String.format(Locale.US, "%.2f MB", sizeBytes.toDouble() / (1024 * 1024))
-                        }
+                    context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst() && !cursor.isNull(0)) sizeBytes = cursor.getLong(0)
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Error getting image size: ${e.message}")
                 }
-                sizeMb
+                try {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeStream(input, null, options)
+                        // -1 when the header couldn't be decoded.
+                        if (options.outWidth > 0 && options.outHeight > 0) {
+                            width = options.outWidth
+                            height = options.outHeight
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error getting image resolution: ${e.message}")
+                }
+                ImageInfo(sizeBytes, width, height)
             }
 
         suspend fun isManagingLockScreen(): Boolean =

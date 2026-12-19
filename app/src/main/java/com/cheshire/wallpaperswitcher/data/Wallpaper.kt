@@ -1,0 +1,16 @@
+package com.cheshire.wallpaperswitcher.data
+
+import android.net.Uri
+
+/** One image in the folder. [name] is its file name, which the lists of names (seen, favorites…) refer to. */
+data class Wallpaper(
+    val uri: Uri,
+    val name: String,
+)
+
+/** What an image's file says about it. Each value is null when it couldn't be read. */
+data class ImageInfo(
+    val sizeBytes: Long? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+)

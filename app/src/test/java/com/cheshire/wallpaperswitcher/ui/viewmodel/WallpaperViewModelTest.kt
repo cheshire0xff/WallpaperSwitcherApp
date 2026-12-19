@@ -183,7 +183,7 @@ class WallpaperViewModelTest {
 
             // Queue should now only contain img2.jpg
             assertEquals(1, viewModel.shuffledQueue.size)
-            assertEquals("img2.jpg", viewModel.shuffledQueue[0].second)
+            assertEquals("img2.jpg", viewModel.shuffledQueue[0].name)
         }
 
     @Test
@@ -201,7 +201,7 @@ class WallpaperViewModelTest {
             viewModel = WallpaperViewModel(repository)
             waitTasks()
 
-            val allItems = viewModel.shuffledQueue.map { it.second } + listOfNotNull(viewModel.currentWallpaperName)
+            val allItems = viewModel.shuffledQueue.map { it.name } + listOfNotNull(viewModel.currentWallpaperName)
             assertFalse("img1.jpg should not be in queue or current", allItems.contains("img1.jpg"))
             assertTrue("img2.jpg should be either in queue or current", allItems.contains("img2.jpg"))
         }
@@ -270,9 +270,9 @@ class WallpaperViewModelTest {
             viewModel = WallpaperViewModel(repository)
             waitTasks()
 
-            assertEquals(listOf("newest.jpg", "middle.jpg", "oldest.jpg"), viewModel.allImagesSorted.map { it.second })
+            assertEquals(listOf("newest.jpg", "middle.jpg", "oldest.jpg"), viewModel.allImagesSorted.map { it.name })
             viewModel.updateAllImagesSortOption(SortOption.TIME_ADDED_ASC)
-            assertEquals(listOf("oldest.jpg", "middle.jpg", "newest.jpg"), viewModel.allImagesSorted.map { it.second })
+            assertEquals(listOf("oldest.jpg", "middle.jpg", "newest.jpg"), viewModel.allImagesSorted.map { it.name })
             assertFalse(File(repository.baseDir, "image_cache.txt").exists())
         }
 
@@ -362,7 +362,7 @@ class WallpaperViewModelTest {
             waitTasks()
 
             assertEquals(1, viewModel.cachedImages.size)
-            assertEquals("image1.jpg", viewModel.cachedImages[0].second)
+            assertEquals("image1.jpg", viewModel.cachedImages[0].name)
         }
 
     @Test
