@@ -37,7 +37,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val TAG = "WallpaperRepository"
-private const val CACHE_FILE_NAME = "image_cache.txt"
+
+// v2 is sorted by date. The v1 file is deleted on the first load, so every install rebuilds its list once.
+internal const val CACHE_FILE_NAME = "image_cache_v2.txt"
+private const val OLD_CACHE_FILE_NAME = "image_cache.txt"
 private const val SEEN_IMAGES_FILE = "seen_images.txt"
 private const val FAVORITES_FILE = "favorites.txt"
 private const val TO_REMOVE_FILE = "to_remove.txt"
@@ -217,6 +220,7 @@ class WallpaperRepository
                     var lastModified: Long? = null
                     val list = mutableListOf<Pair<Uri, String>>()
                     try {
+                        File(baseDir, OLD_CACHE_FILE_NAME).delete()
                         atomicFile(CACHE_FILE_NAME).openRead().bufferedReader().useLines { lines ->
                             lines.forEach { line ->
                                 when {
@@ -244,9 +248,10 @@ class WallpaperRepository
                 }
             }
 
+        /** Lists the folder's images, oldest first by last-modified date, and saves the list as the cache. */
         suspend fun refreshCache(uri: Uri): List<Pair<Uri, String>> =
             withContext(ioDispatcher) {
-                val newList = mutableListOf<Pair<Uri, String>>()
+                var newList = emptyList<Pair<Uri, String>>()
                 try {
                     val childrenUri =
                         DocumentsContract.buildChildDocumentsUriUsingTree(
@@ -261,6 +266,7 @@ class WallpaperRepository
                             arrayOf(
                                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
                             ),
                             null,
                             null,
@@ -270,14 +276,20 @@ class WallpaperRepository
                                 cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
                             val nameCol =
                                 cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                            val modifiedCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
 
+                            val found = mutableListOf<Pair<Long, Pair<Uri, String>>>()
                             while (cursor.moveToNext()) {
                                 val name = cursor.getString(nameCol) ?: ""
                                 if (imageExtensions.any { name.endsWith(it, ignoreCase = true) }) {
                                     val docId = cursor.getString(idCol)
-                                    newList.add(DocumentsContract.buildDocumentUriUsingTree(uri, docId) to name)
+                                    val modified =
+                                        if (modifiedCol >= 0 && !cursor.isNull(modifiedCol)) cursor.getLong(modifiedCol) else 0L
+                                    found.add(modified to (DocumentsContract.buildDocumentUriUsingTree(uri, docId) to name))
                                 }
                             }
+                            // The sort order the grid calls "Oldest First". Stable, so ties keep the provider's order.
+                            newList = found.sortedBy { it.first }.map { it.second }
                         }
 
                     val currentModified = getDirectoryLastModified(uri)

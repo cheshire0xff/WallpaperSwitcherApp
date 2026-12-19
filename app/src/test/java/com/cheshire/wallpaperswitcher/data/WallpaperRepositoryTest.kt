@@ -49,7 +49,7 @@ class WallpaperRepositoryTest {
         File(baseDir, "seen_images.txt").delete()
         File(baseDir, "favorites.txt").delete()
         File(baseDir, "to_remove.txt").delete()
-        File(baseDir, "image_cache.txt").delete()
+        File(baseDir, CACHE_FILE_NAME).delete()
 
         // Clear DataStore
         runTest {
@@ -132,7 +132,7 @@ class WallpaperRepositoryTest {
     fun `loadCache returns data from file`() =
         runTest {
             val baseDir = repository.baseDir
-            val cacheFile = File(baseDir, "image_cache.txt")
+            val cacheFile = File(baseDir, CACHE_FILE_NAME)
             cacheFile.writeText("# dir=content://test/dir\n# lastModified=12345\ncontent://uri1|image1.jpg\ncontent://uri2|image2.png")
 
             val result = repository.loadCache()

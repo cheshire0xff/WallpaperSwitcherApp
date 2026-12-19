@@ -14,6 +14,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.test.core.app.ApplicationProvider
+import com.cheshire.wallpaperswitcher.data.CACHE_FILE_NAME
 import com.cheshire.wallpaperswitcher.data.WallpaperRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -166,7 +167,7 @@ class WallpaperViewModelTest {
             repository.updateCurrentWallpaper(Uri.parse("content://initial"), "initial.jpg")
 
             // Pre-fill cache with 2 images
-            val cacheFile = File(repository.baseDir, "image_cache.txt")
+            val cacheFile = File(repository.baseDir, CACHE_FILE_NAME)
             cacheFile.writeText("# dir=$folderUri\n# lastModified=$lastModified\ncontent://uri1|img1.jpg\ncontent://uri2|img2.jpg")
 
             viewModel = WallpaperViewModel(repository)
@@ -193,7 +194,7 @@ class WallpaperViewModelTest {
             mockDirectoryLastModified(folderUri, lastModified)
             repository.saveToRemoveImages(setOf("img1.jpg"))
 
-            val cacheFile = File(repository.baseDir, "image_cache.txt")
+            val cacheFile = File(repository.baseDir, CACHE_FILE_NAME)
             cacheFile.writeText("# dir=$folderUri\n# lastModified=$lastModified\ncontent://uri1|img1.jpg\ncontent://uri2|img2.jpg")
 
             viewModel = WallpaperViewModel(repository)
@@ -254,6 +255,44 @@ class WallpaperViewModelTest {
             assertTrue(repository.getSeenImages().isEmpty())
         }
 
+    @Test
+    fun `All Images sorts newest first by last-modified date`() =
+        runTest {
+            val folderUri = baseTestUri
+            repository.saveFolderUri(folderUri)
+            mockDirectoryLastModified(folderUri, 1000L)
+            // Provider order isn't date order, and the old cache file must not be used.
+            File(repository.baseDir, "image_cache.txt")
+                .writeText("# dir=$folderUri\n# lastModified=1000\ncontent://stale|stale.jpg")
+            mockChildren(folderUri, listOf("middle.jpg" to 2000L, "newest.jpg" to 3000L, "oldest.jpg" to 1000L))
+
+            viewModel = WallpaperViewModel(repository)
+            waitTasks()
+
+            assertEquals(listOf("newest.jpg", "middle.jpg", "oldest.jpg"), viewModel.allImagesSorted.map { it.second })
+            viewModel.updateAllImagesSortOption(SortOption.TIME_ADDED_ASC)
+            assertEquals(listOf("oldest.jpg", "middle.jpg", "newest.jpg"), viewModel.allImagesSorted.map { it.second })
+            assertFalse(File(repository.baseDir, "image_cache.txt").exists())
+        }
+
+    private fun mockChildren(
+        uri: Uri,
+        files: List<Pair<String, Long>>,
+    ) {
+        val childrenUri =
+            DocumentsContract.buildChildDocumentsUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
+        val cursor =
+            MatrixCursor(
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                ),
+            )
+        files.forEach { (name, modified) -> cursor.addRow(arrayOf<Any>("primary:Pictures/$name", name, modified)) }
+        TestContentProvider.mockCursors[childrenUri] = cursor
+    }
+
     private fun mockDirectoryLastModified(
         uri: Uri,
         lastModified: Long,
@@ -277,7 +316,7 @@ class WallpaperViewModelTest {
             repository.saveFolderUri(folderUri)
             mockDirectoryLastModified(folderUri, lastModified)
 
-            val cacheFile = File(repository.baseDir, "image_cache.txt")
+            val cacheFile = File(repository.baseDir, CACHE_FILE_NAME)
             cacheFile.writeText("# dir=$folderUri\n# lastModified=$lastModified\ncontent://uri1|image1.jpg")
 
             viewModel = WallpaperViewModel(repository)
@@ -295,7 +334,7 @@ class WallpaperViewModelTest {
             repository.saveFolderUri(newFolder)
             mockDirectoryLastModified(newFolder, 1000L)
 
-            val cacheFile = File(repository.baseDir, "image_cache.txt")
+            val cacheFile = File(repository.baseDir, CACHE_FILE_NAME)
             cacheFile.writeText("# dir=$oldFolder\n# lastModified=1000\ncontent://uri1|image1.jpg")
 
             viewModel = WallpaperViewModel(repository)
@@ -311,7 +350,7 @@ class WallpaperViewModelTest {
             repository.saveFolderUri(folderUri)
             mockDirectoryLastModified(folderUri, 2000L) // Current is 2000
 
-            val cacheFile = File(repository.baseDir, "image_cache.txt")
+            val cacheFile = File(repository.baseDir, CACHE_FILE_NAME)
             cacheFile.writeText("# dir=$folderUri\n# lastModified=1000\ncontent://uri1|image1.jpg") // Cache is 1000
 
             viewModel = WallpaperViewModel(repository)

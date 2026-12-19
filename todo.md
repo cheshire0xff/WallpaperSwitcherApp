@@ -36,7 +36,7 @@ Found during the design review. Line numbers are as of commit `233668c`.
 - [x] **History's Sort menu does nothing.** The History screen doesn't pass `currentSortOption` / `onSortOptionChange`
   ([MainAppShell.kt:183](app/src/main/java/com/cheshire/wallpaperswitcher/ui/MainAppShell.kt#L183)),
   and `updateHistorySortOption` is never called.
-- [ ] **"Newest First" / "Oldest First" in All Images isn't sorted by date.** It uses whatever order the
+- [x] **"Newest First" / "Oldest First" in All Images isn't sorted by date.** It uses whatever order the
   document provider returned the files in
   ([WallpaperViewModel.kt:91-92](app/src/main/java/com/cheshire/wallpaperswitcher/ui/viewmodel/WallpaperViewModel.kt#L91-L92)),
   and that order isn't guaranteed. (In Favorites, History and To Remove it's the order items were added
