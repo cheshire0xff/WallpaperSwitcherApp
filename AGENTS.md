@@ -66,12 +66,22 @@ These look like things to fix, but they're deliberate:
 
 - **Switching lives in `WallpaperSwitcher`, not in a screen,** so a background trigger can use it later. The owner
   switches wallpapers by hand inside the app today: don't add triggers (a schedule, a Quick Settings tile,
-  shortcuts) unless asked.
+  shortcuts) unless asked (issue #5).
 - **The renderer keeps a pre-scaled copy of the bitmap.** That's a performance fix (commit `27f39c8`), so frames
   only translate. Don't go back to scaling per frame.
 - **The dashboard is about the current image.** It should take most of the screen. Don't add rows or cards that
   take space from it.
 - **The grid's search drop-down stays,** even though the grid also filters as you type. It shows the file names.
+- **The Library has four tabs and there's no bottom bar:** All, Favorites, Trash and Queue. Queue has an "Up next" /
+  "History" switch and remembers the last one. Five tabs didn't fit: the last was hidden until you swiped the tab row.
+- **Thumbnails stay tall,** three per row. Most images are phone-shaped, so wide cells were tried and rejected.
+- **"Trash" is the name everywhere,** as in Files and Photos, where Trash doesn't delete either. The file is still
+  `to_remove.txt`.
+- **Actions sit in one bar** below the image (`ActionBar` in `ImageActions.kt`): Trash at the start, icon-only
+  toggles in the middle that change shape when on, and the main action as a labelled button at the end. Four other
+  styles were tried on the phone and rejected.
+- **Saved names that match no image are kept,** and only counted in Settings. After a rename that hasn't synced, or
+  with the wrong folder picked, dropping them would lose the favorites.
 
 ## Conventions
 
@@ -96,5 +106,5 @@ These look like things to fix, but they're deliberate:
 
 ## Work in progress
 
-- [todo.md](todo.md): bugs, simplifications, cleanups and features found in a design review.
-- [plan.md](plan.md): the order to do them in, one commit per step. Tick the todo.md box in the same commit.
+Bugs and ideas are GitHub issues. The design review and its plan (todo.md and plan.md) are done and deleted; their
+steps are in the git history, one commit each.
