@@ -96,7 +96,7 @@ Found during the design review. Line numbers are as of commit `233668c`.
 
 ## Cleanups
 
-- [ ] **Pick one name for "To Remove".** The same list currently has four names:
+- [ ] **Pick one name for "To Remove".** Decided: "Trash" (plan.md, phase 5). The same list currently has four names:
   - "To Remove": the Library tab ([LibraryScreen.kt:34](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/LibraryScreen.kt#L34))
     and the dashboard card's icon ([CurrentWallpaperCard.kt:122](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/CurrentWallpaperCard.kt#L122))
   - "Trash": the full-screen viewer ([EnlargedImageDialog.kt:287](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/EnlargedImageDialog.kt#L287))
@@ -133,3 +133,64 @@ Found during the design review. Line numbers are as of commit `233668c`.
     and let a sideways drag pan across it, the way swiping home pages does. Tap still opens the viewer.
   - Optional: a thin strip under the card with the whole panorama and a box showing which part the card shows.
   - Keep the flip (`scaleX = -1`) working while panning.
+
+## Architecture
+
+Added 2026-12-19, after phases 1–3. Line numbers are as of `0cb2519`. The goal: switching works without the app's
+screen open, so a schedule, a Quick Settings tile or the engine could use it later, and each piece of state has one owner.
+
+- [ ] **Images are `Pair<Uri, String>`.** `.first` and `.second` hide what they mean, in 19 places. Image info is kept
+  as display strings ("0.23 MB", "4000x1200"), and the viewer splits the dimensions string to get numbers back
+  ([EnlargedImageDialog.kt:109](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/EnlargedImageDialog.kt#L109)).
+- [ ] **The WallpaperManager calls are spread out.** The engine check is a private function in
+  [MainAppShell.kt:231](app/src/main/java/com/cheshire/wallpaperswitcher/ui/MainAppShell.kt#L231). The lock screen
+  code is in the repository ([WallpaperRepository.kt:367](app/src/main/java/com/cheshire/wallpaperswitcher/data/WallpaperRepository.kt#L367)),
+  so the data layer imports the service. The live wallpaper picker intent is built twice
+  ([MainAppShell.kt:210](app/src/main/java/com/cheshire/wallpaperswitcher/ui/MainAppShell.kt#L210),
+  [EngineEnableCard.kt:46](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/EngineEnableCard.kt#L46)).
+- [ ] **The ViewModel owns the image list and the lists of names.** It reads them once at startup and keeps its own
+  copies ([WallpaperViewModel.kt:156](app/src/main/java/com/cheshire/wallpaperswitcher/ui/viewmodel/WallpaperViewModel.kt#L156)),
+  so nothing outside the app's screen can use them, and a change made elsewhere wouldn't show up.
+- [ ] **The ViewModel owns the queue and switching**
+  ([WallpaperViewModel.kt:121](app/src/main/java/com/cheshire/wallpaperswitcher/ui/viewmodel/WallpaperViewModel.kt#L121),
+  [:205](app/src/main/java/com/cheshire/wallpaperswitcher/ui/viewmodel/WallpaperViewModel.kt#L205)).
+  They exist only while the app's screen is open. Their coroutines are cancelled when it closes, so a Next tapped just
+  before leaving the app can stop halfway, with the wallpaper switched but the history not saved.
+
+## Redesign
+
+From a review of every screen on the emulator, 2026-12-19. Nothing here is broken. These make the app show
+wider images the way the home screen will, and take fewer steps.
+
+- [ ] **The viewer shows a panorama as a thin strip** across the middle of a black screen (`ContentScale.Fit`,
+  [EnlargedImageDialog.kt:174](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/EnlargedImageDialog.kt#L174)),
+  so you can't see how it will look before you set it. The home screen shows it at full height, scrolling sideways.
+- [x] ~~**Library thumbnails show a sliver of each panorama.**~~ Dropped: most images are phone-shaped, so the tall
+  cells fit them. Wide cells were tried in the prototype and rejected.
+- [ ] **The grid doesn't show which images are favorites, marked To Remove, or the current wallpaper.** You have to open each one.
+- [ ] **Going through images one by one means closing the viewer each time.** There's no swipe to the next image.
+- [ ] **The grid says "No matching wallpapers" while the folder is still being scanned.** `isCaching` is set but
+  nothing shows it ([WallpaperViewModel.kt:47](app/src/main/java/com/cheshire/wallpaperswitcher/ui/viewmodel/WallpaperViewModel.kt#L47)).
+  With a big folder, the first scan takes a while.
+- [ ] **Every empty list says "No matching wallpapers"**
+  ([ImageGridScreen.kt:272](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/ImageGridScreen.kt#L272)).
+  An empty queue means the next tap starts a new round. Empty Favorites means you haven't added any.
+- [ ] **Settings shows the folder as a content:// URI**
+  ([SettingsScreen.kt:68](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/SettingsScreen.kt#L68)),
+  and six rows of counts worded "5 available (5 total seen)"
+  ([SettingsScreen.kt:88](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/SettingsScreen.kt#L88)).
+  "Reset Seen History" and "Restart Engine" are named after what the code does, not what you get.
+- [ ] **Two spellings of favorites:** "Favorites" in the Library tab, "Favourites" in Settings
+  ([SettingsScreen.kt:103](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/SettingsScreen.kt#L103)).
+- [ ] **The dashboard image is a fixed 0.7 ratio with buttons on it**
+  ([CurrentWallpaperCard.kt:58](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/CurrentWallpaperCard.kt#L58)),
+  so on a tall phone there's empty space under it. With the engine off, the dashboard is an empty screen with a card
+  and a Next button that only shows a toast
+  ([MainAppShell.kt:131](app/src/main/java/com/cheshire/wallpaperswitcher/ui/MainAppShell.kt#L131)).
+- [ ] **Queue and History are bottom bar destinations,** next to the Library, which already has tabs for the other
+  lists. The bar takes about 80 dp from the dashboard image.
+- [ ] **Three of the five notch colours look the same:** black, `#1A1A1A` and `#333333`
+  ([NotchSettingsScreen.kt:175](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/NotchSettingsScreen.kt#L175)).
+- [ ] **Screen changes don't animate.** The screen swaps at once.
+- [ ] **Deprecation warnings** from Material 3 1.5: `ListItem`, `SearchBar` and its `InputField`, and
+  `rememberTransformableState`.

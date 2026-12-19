@@ -1,7 +1,8 @@
 # AGENTS.md
 
-Wallpaper Switcher is an Android live wallpaper app. You pick a folder of images (usually wide panoramas), and the
-app shows one at a time as a live wallpaper that scrolls sideways as you swipe between home screen pages.
+Wallpaper Switcher is an Android live wallpaper app. You pick a folder of images (mostly in a phone's aspect ratio, some
+wider), and the app shows one at a time as a live wallpaper. A wider image scrolls sideways as you swipe between home
+screen pages.
 You switch images by hand inside the app ("Next Wallpaper", or "Use as" in the viewer). The app keeps a shuffled
 queue, a history of seen images, favourites, and a "To Remove" list.
 
