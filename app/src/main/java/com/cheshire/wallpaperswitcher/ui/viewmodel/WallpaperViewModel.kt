@@ -198,7 +198,7 @@ class WallpaperViewModel
             viewModelScope.launch {
                 val pair =
                     playlist.getNext() ?: run {
-                        resetSeen()
+                        clearSeen()
                         playlist.getNext() ?: return@launch
                     }
                 markAsSeen(pair.second)
@@ -288,12 +288,15 @@ class WallpaperViewModel
         }
 
         fun resetSeen() {
+            viewModelScope.launch { clearSeen() }
+        }
+
+        /** Suspends until the empty history is saved, so a save that follows can't be overwritten by it. */
+        private suspend fun clearSeen() {
             seenImageNames = emptySet()
-            viewModelScope.launch {
-                repository.saveSeenImages(emptySet())
-            }
             playlist.updateSeenHistory(emptySet())
             shuffledQueue = playlist.getQueue()
+            repository.saveSeenImages(emptySet())
         }
 
         fun saveLibraryTabIndex(index: Int) {
