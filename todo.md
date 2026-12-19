@@ -148,7 +148,7 @@ screen open, so a schedule, a Quick Settings tile or the engine could use it lat
   so the data layer imports the service. The live wallpaper picker intent is built twice
   ([MainAppShell.kt:210](app/src/main/java/com/cheshire/wallpaperswitcher/ui/MainAppShell.kt#L210),
   [EngineEnableCard.kt:46](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/EngineEnableCard.kt#L46)).
-- [ ] **The ViewModel owns the image list and the lists of names.** It reads them once at startup and keeps its own
+- [x] **The ViewModel owns the image list and the lists of names.** It reads them once at startup and keeps its own
   copies ([WallpaperViewModel.kt:156](app/src/main/java/com/cheshire/wallpaperswitcher/ui/viewmodel/WallpaperViewModel.kt#L156)),
   so nothing outside the app's screen can use them, and a change made elsewhere wouldn't show up.
 - [ ] **The ViewModel owns the queue and switching**

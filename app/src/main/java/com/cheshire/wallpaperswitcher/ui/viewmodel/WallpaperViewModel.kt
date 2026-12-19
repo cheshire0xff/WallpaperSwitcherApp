@@ -14,7 +14,9 @@ import com.cheshire.wallpaperswitcher.data.SetImageRequest
 import com.cheshire.wallpaperswitcher.data.SystemWallpaper
 import com.cheshire.wallpaperswitcher.data.Wallpaper
 import com.cheshire.wallpaperswitcher.data.WallpaperRepository
+import com.cheshire.wallpaperswitcher.domain.WallpaperLibrary
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -34,14 +36,16 @@ class WallpaperViewModel
     constructor(
         private val repository: WallpaperRepository,
         private val systemWallpaper: SystemWallpaper,
+        private val library: WallpaperLibrary,
     ) : ViewModel() {
         val appDataDir: String = repository.baseDir.absolutePath
 
+        // Copies of the library's state, for the screens. Code here reads the library itself, which is never behind.
         var folderUri by mutableStateOf<Uri?>(null)
             private set
         var cachedImages by mutableStateOf<List<Wallpaper>>(emptyList())
             private set
-        var isCaching by mutableStateOf(false)
+        var isScanning by mutableStateOf(false)
             private set
 
         /** The saved folder can't be opened (permission gone, or moved or renamed), so the list is empty. */
@@ -121,21 +125,36 @@ class WallpaperViewModel
         private val playlist = WallpaperPlaylist()
 
         init {
+            copy(library.folderUri) { folderUri = it }
+            copy(library.images) { cachedImages = it }
+            copy(library.isScanning) { isScanning = it }
+            copy(library.folderAccessLost) { folderAccessLost = it }
+            copy(library.seen) { seenImageNames = it }
+            copy(library.favorites) { favoriteNames = it }
+            copy(library.toRemove) { toRemoveNames = it }
+
             viewModelScope.launch {
-                folderUri = repository.getFolderUri().first()
                 currentWallpaperName = repository.getCurrentWallpaperName().first()
                 currentWallpaperUri = repository.getCurrentWallpaperUri().first()
                 currentWallpaperFlipped = repository.isCurrentWallpaperFlipped().first()
-                seenImageNames = repository.getSeenImages()
-                favoriteNames = repository.getFavoriteImages()
-                toRemoveNames = repository.getToRemoveImages()
                 libraryTabIndex = repository.getLibraryTabIndex().first()
                 notchSettings = repository.getNotchSettings().first()
 
-                folderUri?.let { refreshCache() }
+                // A big folder can take seconds to list, so the rest doesn't wait for it.
+                launch {
+                    library.load()
+                    onImagesLoaded()
+                }
                 currentWallpaperUri?.let { updateImageInfo(it) }
                 refreshSystemStatus()
             }
+        }
+
+        private fun <T> copy(
+            flow: StateFlow<T>,
+            set: (T) -> Unit,
+        ) {
+            viewModelScope.launch { flow.collect { set(it) } }
         }
 
         /** Rereads the system's wallpaper settings, which can change while the app is in the background. */
@@ -150,48 +169,19 @@ class WallpaperViewModel
         fun livePickerIntent() = systemWallpaper.livePickerIntent()
 
         fun updateFolderUri(uri: Uri) {
-            folderUri = uri
-            folderAccessLost = false
             viewModelScope.launch {
-                repository.saveFolderUri(uri)
-                refreshCache()
+                library.setFolder(uri)
+                onImagesLoaded()
             }
         }
 
-        private fun refreshCache() {
-            val uri = folderUri ?: return
-            viewModelScope.launch {
-                isCaching = true
-                val cache = repository.loadCache()
-                val currentModified = repository.getDirectoryLastModified(uri)
-
-                val isCacheValid =
-                    cache.folderUri != null &&
-                        cache.folderUri == uri &&
-                        cache.lastModified != null &&
-                        currentModified != null &&
-                        currentModified == cache.lastModified &&
-                        cache.images.isNotEmpty()
-
-                cachedImages =
-                    if (isCacheValid) {
-                        cache.images
-                    } else {
-                        repository.refreshCache(uri)
-                    }
-                // Only when the list came back empty: a folder that lists its images isn't lost, even if
-                // its provider doesn't report the folder's date.
-                folderAccessLost =
-                    cachedImages.isEmpty() && (!repository.hasFolderAccess(uri) || currentModified == null)
-
-                // Sync the playlist with the new image list and current history
-                playlist.updateData(cachedImages, seenImageNames, toRemoveNames)
-                shuffledQueue = playlist.getQueue()
-
-                if (currentWallpaperUri == null && cachedImages.isNotEmpty()) {
-                    setInitialWallpaper()
-                }
-                isCaching = false
+        /** Brings the queue in step with a new list of images, and picks a first wallpaper if there's none yet. */
+        private suspend fun onImagesLoaded() {
+            val images = library.images.value
+            playlist.updateData(images, library.seen.value, library.toRemove.value)
+            shuffledQueue = playlist.getQueue()
+            if (currentWallpaperUri == null && images.isNotEmpty()) {
+                setInitialWallpaper()
             }
         }
 
@@ -208,7 +198,7 @@ class WallpaperViewModel
         }
 
         fun nextWallpaper() {
-            if (cachedImages.isEmpty()) return
+            if (library.images.value.isEmpty()) return
             viewModelScope.launch {
                 val wallpaper =
                     playlist.getNext() ?: run {
@@ -262,42 +252,22 @@ class WallpaperViewModel
         suspend fun getImageInfo(uri: Uri): ImageInfo = repository.getImageInfo(uri)
 
         private suspend fun markAsSeen(name: String) {
-            if (name !in seenImageNames) {
-                val newSeen = seenImageNames + name
-                seenImageNames = newSeen
-                repository.saveSeenImages(newSeen)
-                playlist.updateSeenHistory(newSeen)
-            }
+            library.markSeen(name)
+            playlist.updateSeenHistory(library.seen.value)
         }
 
         fun toggleFavorite(name: String? = null) {
             val targetName = name ?: currentWallpaperName ?: return
-            val newFavorites =
-                if (targetName in favoriteNames) {
-                    favoriteNames - targetName
-                } else {
-                    favoriteNames + targetName
-                }
-            favoriteNames = newFavorites
-            viewModelScope.launch {
-                repository.saveFavorites(newFavorites)
-            }
+            viewModelScope.launch { library.toggleFavorite(targetName) }
         }
 
         fun toggleToRemove(name: String? = null) {
             val targetName = name ?: currentWallpaperName ?: return
-            val newToRemove =
-                if (targetName in toRemoveNames) {
-                    toRemoveNames - targetName
-                } else {
-                    toRemoveNames + targetName
-                }
-            toRemoveNames = newToRemove
             viewModelScope.launch {
-                repository.saveToRemoveImages(newToRemove)
+                library.toggleToRemove(targetName)
+                playlist.updateToRemoveNames(library.toRemove.value)
+                shuffledQueue = playlist.getQueue()
             }
-            playlist.updateToRemoveNames(newToRemove)
-            shuffledQueue = playlist.getQueue()
         }
 
         fun resetSeen() {
@@ -306,10 +276,9 @@ class WallpaperViewModel
 
         /** Suspends until the empty history is saved, so a save that follows can't be overwritten by it. */
         private suspend fun clearSeen() {
-            seenImageNames = emptySet()
+            library.clearSeen()
             playlist.updateSeenHistory(emptySet())
             shuffledQueue = playlist.getQueue()
-            repository.saveSeenImages(emptySet())
         }
 
         fun saveLibraryTabIndex(index: Int) {
