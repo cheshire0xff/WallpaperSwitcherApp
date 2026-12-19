@@ -81,6 +81,14 @@ android {
             )
             signingConfig = signingConfigs.getByName("release")
         }
+        // Built like release, but installs over the debug build and keeps its data: for checking speed, which the
+        // debug build doesn't show.
+        create("optimized") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11

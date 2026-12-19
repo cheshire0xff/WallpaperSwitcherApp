@@ -81,6 +81,11 @@ These look like things to fix, but they're deliberate:
 - The debug build has the `.debug` application ID suffix and is called "Wallpapers (Debug)", so it installs
   next to the release build. To make it the live wallpaper, use Settings → Live wallpaper picker, which opens the system
   live wallpaper picker.
+- `./gradlew assembleOptimized` builds like release (R8, not debuggable, no debug logs) but with the debug key and
+  the `.debug` ID, so it installs over the debug build and keeps its data. Judge speed with it: the debug build is
+  several times slower. After `adb install`, open the app once, then
+  `adb shell cmd package compile -m speed-profile -f com.cheshire.wallpaperswitcher.debug` compiles it as a Play
+  install would.
 - Version: `versionCode` / `versionName` in [app/build.gradle.kts](app/build.gradle.kts). Only bump them for a release.
 
 ## Don't touch
