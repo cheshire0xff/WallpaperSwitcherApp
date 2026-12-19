@@ -49,7 +49,7 @@ class WallpaperRepositoryTest {
         File(baseDir, "seen_images.txt").delete()
         File(baseDir, "favorites.txt").delete()
         File(baseDir, "to_remove.txt").delete()
-        File(baseDir, "image_cache.txt").delete()
+        File(baseDir, CACHE_FILE_NAME).delete()
 
         // Clear DataStore
         runTest {
@@ -90,12 +90,12 @@ class WallpaperRepositoryTest {
         }
 
     @Test
-    fun `save and get to remove images`() =
+    fun `save and get trash images`() =
         runTest {
-            val toRemove = setOf("bad1.jpg", "bad2.png")
-            repository.saveToRemoveImages(toRemove)
-            val retrieved = repository.getToRemoveImages()
-            assertEquals(toRemove, retrieved)
+            val trash = setOf("bad1.jpg", "bad2.png")
+            repository.saveTrashImages(trash)
+            val retrieved = repository.getTrashImages()
+            assertEquals(trash, retrieved)
         }
 
     @Test
@@ -103,9 +103,24 @@ class WallpaperRepositoryTest {
         runTest {
             val uri = Uri.parse("content://media/external/images/media/1")
             val name = "wallpaper.jpg"
-            repository.updateCurrentWallpaper(uri, name)
-            assertEquals(uri, repository.getCurrentWallpaperUri().first())
-            assertEquals(name, repository.getCurrentWallpaperName().first())
+            assertNull(repository.getCurrentWallpaperState().first())
+
+            repository.updateCurrentWallpaper(uri, name, isFlipped = true)
+            assertEquals(
+                CurrentWallpaper(Wallpaper(uri, name), isFlipped = true),
+                repository.getCurrentWallpaperState().first(),
+            )
+        }
+
+    @Test
+    fun `getCurrentWallpaper is null until set, then carries the flip`() =
+        runTest {
+            assertNull(repository.getCurrentWallpaper().first())
+
+            val uri = Uri.parse("content://media/external/images/media/2")
+            repository.updateCurrentWallpaper(uri, "flipped.jpg", isFlipped = true)
+
+            assertEquals(SetImageRequest(uri, isFlipped = true), repository.getCurrentWallpaper().first())
         }
 
     @Test
@@ -121,17 +136,17 @@ class WallpaperRepositoryTest {
     fun `loadCache returns data from file`() =
         runTest {
             val baseDir = repository.baseDir
-            val cacheFile = File(baseDir, "image_cache.txt")
+            val cacheFile = File(baseDir, CACHE_FILE_NAME)
             cacheFile.writeText("# dir=content://test/dir\n# lastModified=12345\ncontent://uri1|image1.jpg\ncontent://uri2|image2.png")
 
             val result = repository.loadCache()
             assertEquals("content://test/dir", result.folderUri.toString())
             assertEquals(12345L, result.lastModified)
             assertEquals(2, result.images.size)
-            assertEquals("content://uri1", result.images[0].first.toString())
-            assertEquals("image1.jpg", result.images[0].second)
-            assertEquals("content://uri2", result.images[1].first.toString())
-            assertEquals("image2.png", result.images[1].second)
+            assertEquals("content://uri1", result.images[0].uri.toString())
+            assertEquals("image1.jpg", result.images[0].name)
+            assertEquals("content://uri2", result.images[1].uri.toString())
+            assertEquals("image2.png", result.images[1].name)
         }
 
     @Test

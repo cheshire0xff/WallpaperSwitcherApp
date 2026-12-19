@@ -1,18 +1,16 @@
 package com.cheshire.wallpaperswitcher.ui
 
-import android.app.WallpaperInfo
-import android.app.WallpaperManager
-import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
-import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FabPosition
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -21,6 +19,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -28,11 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.cheshire.wallpaperswitcher.service.ScrollingWallpaperService
-import com.cheshire.wallpaperswitcher.ui.components.AppBottomBar
 import com.cheshire.wallpaperswitcher.ui.components.AppTopBar
 import com.cheshire.wallpaperswitcher.ui.screens.DashboardScreen
-import com.cheshire.wallpaperswitcher.ui.screens.ImageGridScreen
 import com.cheshire.wallpaperswitcher.ui.screens.LibraryScreen
 import com.cheshire.wallpaperswitcher.ui.screens.NotchSettingsScreen
 import com.cheshire.wallpaperswitcher.ui.screens.SettingsScreen
@@ -45,30 +41,40 @@ enum class Screen(
     val title: String,
 ) {
     Dashboard("Wallpaper Switcher"),
-    Queue("Upcoming Queue"),
     Library("Library"),
-    History("History"),
     Settings("Settings"),
     Notch("Notch Settings"),
+    ;
+
+    /** The screen that Back goes to, or null on the top-level screen. */
+    fun parent(): Screen? =
+        when (this) {
+            Dashboard -> null
+            Notch -> Settings
+            else -> Dashboard
+        }
 }
 
 @Composable
 fun MainAppShell(viewModel: WallpaperViewModel) {
     val context = LocalContext.current
-    var currentScreen by remember { mutableStateOf(Screen.Dashboard) }
-    var isEngineEnabled by remember { mutableStateOf(isWallpaperEngineActive(context)) }
+    var currentScreen by rememberSaveable { mutableStateOf(Screen.Dashboard) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer =
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
-                    isEngineEnabled = isWallpaperEngineActive(context)
-                    viewModel.updateLockScreenStatus()
+                    viewModel.refreshSystemStatus()
                 }
             }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Composed before the screens, so a screen's own BackHandler (the grid closing its search) wins.
+    BackHandler(enabled = currentScreen.parent() != null) {
+        currentScreen.parent()?.let { currentScreen = it }
     }
 
     val launcher =
@@ -86,61 +92,41 @@ fun MainAppShell(viewModel: WallpaperViewModel) {
 
     Scaffold(
         topBar = {
-            if (currentScreen != Screen.Notch) {
+            // The Notch screen is a full-screen preview, and the Library's top bar is its search bar.
+            if (currentScreen != Screen.Notch && currentScreen != Screen.Library) {
                 AppTopBar(
                     currentScreen = currentScreen,
                     onOpenSettings = { currentScreen = Screen.Settings },
-                    onBack = {
-                        if (currentScreen == Screen.Notch) {
-                            currentScreen = Screen.Settings
-                        } else {
-                            currentScreen = Screen.Dashboard
-                        }
-                    },
+                    // Until a folder is chosen, the Library would be empty.
+                    onOpenLibrary = if (viewModel.folderUri != null) ({ currentScreen = Screen.Library }) else null,
+                    onBack = { currentScreen.parent()?.let { currentScreen = it } },
                 )
-            }
-        },
-        bottomBar = {
-            if (currentScreen != Screen.Settings && currentScreen != Screen.Notch) {
-                AppBottomBar(
-                    currentScreen = currentScreen,
-                    viewModel = viewModel,
-                    onNavigate = { currentScreen = it },
-                )
-            }
-        },
-        floatingActionButtonPosition = FabPosition.Center,
-        floatingActionButton = {
-            if (currentScreen == Screen.Dashboard && viewModel.folderUri != null) {
-                ExtendedFloatingActionButton(
-                    onClick = {
-                        if (!isEngineEnabled) {
-                            Toast
-                                .makeText(
-                                    context,
-                                    "Please enable the engine first",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                        }
-                        viewModel.nextWallpaper()
-                    },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ) {
-                    Text(text = "Next Wallpaper")
-                }
             }
         },
     ) { innerPadding ->
-        val contentPadding = if (currentScreen == Screen.Notch) PaddingValues(0.dp) else innerPadding
+        val contentPadding =
+            when (currentScreen) {
+                Screen.Notch -> PaddingValues(0.dp)
+
+                // It keeps clear of the status bar itself, so its search bar can scroll away under it.
+                Screen.Library -> PaddingValues(bottom = innerPadding.calculateBottomPadding())
+
+                else -> innerPadding
+            }
         Box(modifier = Modifier.padding(contentPadding)) {
-            NavigationHost(
-                currentScreen = currentScreen,
-                viewModel = viewModel,
-                isEngineEnabled = isEngineEnabled,
-                onSelectFolder = { launcher.launch(null) },
-                onNavigate = { currentScreen = it },
-            )
+            AnimatedContent(
+                targetState = currentScreen,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "screen",
+            ) { screen ->
+                NavigationHost(
+                    currentScreen = screen,
+                    viewModel = viewModel,
+                    onSelectFolder = { launcher.launch(null) },
+                    onOpenLivePicker = { context.startActivity(viewModel.livePickerIntent()) },
+                    onNavigate = { currentScreen = it },
+                )
+            }
         }
     }
 }
@@ -149,27 +135,17 @@ fun MainAppShell(viewModel: WallpaperViewModel) {
 fun NavigationHost(
     currentScreen: Screen,
     viewModel: WallpaperViewModel,
-    isEngineEnabled: Boolean,
     onSelectFolder: () -> Unit,
+    onOpenLivePicker: () -> Unit,
     onNavigate: (Screen) -> Unit,
 ) {
-    val context = LocalContext.current
     when (currentScreen) {
         Screen.Dashboard -> {
             DashboardScreen(
                 viewModel = viewModel,
-                isEngineEnabled = isEngineEnabled,
+                isEngineEnabled = viewModel.isEngineEnabled,
                 onSelectFolder = onSelectFolder,
-            )
-        }
-
-        Screen.Queue -> {
-            ImageGridScreen(
-                images = viewModel.shuffledQueue,
-                viewModel = viewModel,
-                onBack = { onNavigate(Screen.Dashboard) },
-                showSort = false,
-                showHideToRemoveOption = false,
+                onEnableEngine = onOpenLivePicker,
             )
         }
 
@@ -180,27 +156,11 @@ fun NavigationHost(
             )
         }
 
-        Screen.History -> {
-            ImageGridScreen(
-                images = viewModel.historyImages,
-                viewModel = viewModel,
-                onBack = { onNavigate(Screen.Dashboard) },
-                initialHideToRemove = false,
-            )
-        }
-
         Screen.Settings -> {
             SettingsScreen(
                 viewModel = viewModel,
                 onSelectFolder = onSelectFolder,
-                onRestartEngine = {
-                    val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
-                    intent.putExtra(
-                        WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
-                        ComponentName(context, ScrollingWallpaperService::class.java),
-                    )
-                    context.startActivity(intent)
-                },
+                onOpenLivePicker = onOpenLivePicker,
                 onOpenNotchSettings = { onNavigate(Screen.Notch) },
                 onBack = { onNavigate(Screen.Dashboard) },
             )
@@ -213,11 +173,4 @@ fun NavigationHost(
             )
         }
     }
-}
-
-private fun isWallpaperEngineActive(context: Context): Boolean {
-    val wm = context.getSystemService(Context.WALLPAPER_SERVICE) as WallpaperManager
-    val info: WallpaperInfo? = wm.wallpaperInfo
-    return info != null && info.packageName == context.packageName &&
-        info.serviceName == ScrollingWallpaperService::class.java.name
 }

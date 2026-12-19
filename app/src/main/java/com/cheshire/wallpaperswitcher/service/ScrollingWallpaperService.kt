@@ -1,44 +1,40 @@
 package com.cheshire.wallpaperswitcher.service
 
 import android.app.WallpaperManager
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.service.wallpaper.WallpaperService
 import android.util.Log
 import android.view.Choreographer
 import android.view.SurfaceHolder
-import com.cheshire.wallpaperswitcher.data.NotchSettings
 import com.cheshire.wallpaperswitcher.data.SetImageRequest
 import com.cheshire.wallpaperswitcher.data.WallpaperRepository
 import com.cheshire.wallpaperswitcher.util.DLog
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
  * Live Wallpaper Service that handles image rendering and horizontal scrolling.
- * This service manages the lifecycle of the wallpaper engine and coordinates
- * wallpaper updates via broadcasts.
+ * Each engine follows the current wallpaper and notch settings in DataStore.
  */
 @AndroidEntryPoint
 class ScrollingWallpaperService : WallpaperService() {
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-
     @Inject
     lateinit var repository: WallpaperRepository
-
-    override fun onCreate() {
-        super.onCreate()
-    }
 
     /**
      * Creates and returns a new [ScrollingEngine] instance.
@@ -46,11 +42,6 @@ class ScrollingWallpaperService : WallpaperService() {
     override fun onCreateEngine(): Engine {
         DLog.v("WallpaperService", "Service: onCreateEngine called")
         return ScrollingEngine()
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        serviceScope.cancel()
     }
 
     /**
@@ -64,38 +55,15 @@ class ScrollingWallpaperService : WallpaperService() {
         private val renderer = ScrollingWallpaperRenderer()
         private var isFramePending = false
 
-        /**
-         * Listens for broadcasts to refresh the current wallpaper or notch settings.
-         */
-        private val receiver =
-            object : BroadcastReceiver() {
-                override fun onReceive(
-                    context: Context,
-                    intent: Intent,
-                ) {
-                    when (intent.action) {
-                        "com.cheshire.wallpaperswitcher.UPDATE_WALLPAPER" -> {
-                            val request = intent.getParcelableExtra("request", SetImageRequest::class.java)
-                            DLog.i("WallpaperService", "Update received (Preview: $isPreview): $request")
-                            request?.let { req ->
-                                loadWallpaper(req.uri, req.isFlipped)
-                            }
-                        }
+        // One scope per engine: the real wallpaper and the system picker's preview are separate engines.
+        private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-                        "com.cheshire.wallpaperswitcher.UPDATE_NOTCH" -> {
-                            val enabled = intent.getBooleanExtra("enabled", false)
-                            val color = intent.getIntExtra("color", 0xFF000000.toInt())
-                            val height = intent.getIntExtra("height", 100)
-                            val cornerRadius = intent.getIntExtra("cornerRadius", 0)
-                            renderer.updateNotchSettings(NotchSettings(enabled, color, height, cornerRadius))
-                            scheduleDraw()
-                        }
-                    }
-                }
-            }
+        // A load that failed, for example because folder access was lost. Becoming visible retries it.
+        private var failedRequest: SetImageRequest? = null
+        private val retries = MutableStateFlow(0)
 
         /**
-         * Initializes the engine, sets up the broadcast receiver, and loads the initial wallpaper.
+         * Initializes the engine and starts following the current wallpaper and notch settings.
          */
         override fun onCreate(surfaceHolder: SurfaceHolder?) {
             super.onCreate(surfaceHolder)
@@ -106,19 +74,23 @@ class ScrollingWallpaperService : WallpaperService() {
             // Suggest double width to encourage launchers to provide scroll offsets.
             wm.suggestDesiredDimensions(metrics.widthPixels * 2, metrics.heightPixels)
 
-            val filter =
-                IntentFilter().apply {
-                    addAction("com.cheshire.wallpaperswitcher.UPDATE_WALLPAPER")
-                    addAction("com.cheshire.wallpaperswitcher.UPDATE_NOTCH")
-                }
-            registerReceiver(receiver, filter, RECEIVER_EXPORTED)
-
-            serviceScope.launch {
-                val uri = repository.getCurrentWallpaperUri().first()
-                val notch = repository.getNotchSettings().first()
-                renderer.updateNotchSettings(notch)
-                uri?.let {
-                    loadWallpaper(it)
+            // The first value covers startup and later values cover changes. distinctUntilChanged
+            // matters because DataStore emits on every edit, such as saving the library tab.
+            // Retries go through the same collectLatest, so a newer wallpaper still cancels them.
+            engineScope.launch {
+                combine(repository.getCurrentWallpaper().distinctUntilChanged(), retries) { request, _ -> request }
+                    .collectLatest { request ->
+                        DLog.i("WallpaperService", "Loading wallpaper (Preview: $isPreview): $request")
+                        failedRequest = null
+                        if (request != null && !loadWallpaper(request.uri, request.isFlipped)) {
+                            failedRequest = request
+                        }
+                    }
+            }
+            engineScope.launch {
+                repository.getNotchSettings().distinctUntilChanged().collect { settings ->
+                    renderer.updateNotchSettings(settings)
+                    scheduleDraw()
                 }
             }
         }
@@ -130,6 +102,7 @@ class ScrollingWallpaperService : WallpaperService() {
             super.onVisibilityChanged(visible)
             DLog.v("WallpaperService", "Visibility changed to $visible (Preview: $isPreview)")
             if (visible) {
+                if (failedRequest != null) retries.update { it + 1 }
                 scheduleDraw()
             } else {
                 isFramePending = false
@@ -160,7 +133,8 @@ class ScrollingWallpaperService : WallpaperService() {
         override fun onDestroy() {
             DLog.v("WallpaperService", "Engine onDestroy (Preview: $isPreview)")
             super.onDestroy()
-            unregisterReceiver(receiver)
+            // Cancel first, so a load in progress can't hand a bitmap to the recycled renderer.
+            engineScope.cancel()
             isFramePending = false
             Choreographer.getInstance().removeFrameCallback(this)
             renderer.recycle()
@@ -199,24 +173,46 @@ class ScrollingWallpaperService : WallpaperService() {
         }
 
         /**
-         * Loads a bitmap from the specified URI and prepares the renderer.
-         *
-         * @param uri The URI of the image to load.
+         * Decodes and scales the image on IO, then hands both bitmaps to the renderer on Main.
+         * [collectLatest] cancels a load that a newer wallpaper overtakes; its bitmaps are recycled here.
+         * Returns false if the image couldn't be opened or decoded.
          */
-        private fun loadWallpaper(
+        private suspend fun loadWallpaper(
             uri: Uri,
-            flipped: Boolean = false,
-        ) {
+            flipped: Boolean,
+        ): Boolean {
+            val viewHeight = renderer.viewportHeight
+            var original: Bitmap? = null
+            var scaled: Bitmap? = null
             try {
-                contentResolver.openInputStream(uri)?.use { stream ->
-                    val newBitmap = BitmapFactory.decodeStream(stream)
-                    if (newBitmap != null) {
-                        renderer.prepareBitmap(newBitmap, flipped)
-                        scheduleDraw()
+                withContext(Dispatchers.IO) {
+                    original = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                    ensureActive()
+                    val decoded = original
+                    if (decoded != null && viewHeight > 0) {
+                        scaled = ScrollingWallpaperRenderer.scaleToHeight(decoded, viewHeight, flipped)
                     }
                 }
+                val decoded = original
+                if (decoded == null) {
+                    Log.e("WallpaperService", "Couldn't open or decode $uri")
+                    return false
+                }
+                renderer.setBitmaps(decoded, scaled, viewHeight, flipped)
+                // The renderer owns them now.
+                original = null
+                scaled = null
+                scheduleDraw()
+                return true
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("WallpaperService", "Load error", e)
+                return false
+            } finally {
+                // Still set only if the load was cancelled or failed before the hand-over.
+                if (scaled !== original) scaled?.recycle()
+                original?.recycle()
             }
         }
 

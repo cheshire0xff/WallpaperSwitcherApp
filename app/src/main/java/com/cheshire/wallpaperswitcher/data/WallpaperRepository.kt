@@ -1,23 +1,22 @@
 package com.cheshire.wallpaperswitcher.data
 
-import android.app.WallpaperManager
 import android.content.Context
-import android.content.Intent
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Matrix
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.util.AtomicFile
 import android.util.Log
 import androidx.core.net.toUri
+import androidx.core.util.readText
+import androidx.core.util.tryWrite
+import androidx.core.util.writeText
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import com.cheshire.wallpaperswitcher.service.ScrollingWallpaperService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -27,21 +26,42 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.Locale
+import java.io.FileNotFoundException
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val TAG = "WallpaperRepository"
-private const val CACHE_FILE_NAME = "image_cache.txt"
+
+// v2 is sorted by date. The v1 file is deleted on the first load, so every install rebuilds its list once.
+internal const val CACHE_FILE_NAME = "image_cache_v2.txt"
+private const val OLD_CACHE_FILE_NAME = "image_cache.txt"
 private const val SEEN_IMAGES_FILE = "seen_images.txt"
 private const val FAVORITES_FILE = "favorites.txt"
-private const val TO_REMOVE_FILE = "to_remove.txt"
+
+// The file keeps its old name, so the list survives the rename to Trash.
+private const val TRASH_FILE = "to_remove.txt"
+
+private const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
+
+/**
+ * The path in a document ID from the device's storage provider: "primary:Pictures/Panoramas" is
+ * "Pictures/Panoramas". Another volume, such as an SD card, keeps its ID in front: "1234-5678/DCIM".
+ */
+internal fun storagePath(documentId: String): String {
+    val volume = documentId.substringBefore(':')
+    val path = documentId.substringAfter(':', "")
+    return when {
+        volume == "primary" -> path.ifEmpty { "Internal storage" }
+        path.isEmpty() -> volume
+        else -> "$volume/$path"
+    }
+}
 
 data class CacheData(
     val folderUri: Uri? = null,
     val lastModified: Long? = null,
-    val images: List<Pair<Uri, String>> = emptyList(),
+    val images: List<Wallpaper> = emptyList(),
 )
 
 data class NotchSettings(
@@ -76,6 +96,9 @@ class WallpaperRepository
 
         private fun mutexFor(fileName: String) = fileMutexes.computeIfAbsent(fileName) { Mutex() }
 
+        /** Writes go to a new file that replaces the old one, so a crash mid-write keeps the old contents. */
+        private fun atomicFile(fileName: String) = AtomicFile(File(baseDir, fileName))
+
         val baseDir: File
             get() =
                 context.getExternalFilesDir("wallpapers") ?: context.externalCacheDir
@@ -95,19 +118,34 @@ class WallpaperRepository
 
         suspend fun getFavoriteImages(): Set<String> = readSetFromFile(FAVORITES_FILE)
 
-        suspend fun getToRemoveImages(): Set<String> = readSetFromFile(TO_REMOVE_FILE)
+        suspend fun getTrashImages(): Set<String> = readSetFromFile(TRASH_FILE)
 
-        fun getCurrentWallpaperName(): Flow<String?> =
+        /** The current wallpaper with its name and flip, from one DataStore snapshot. Null until one is chosen. */
+        fun getCurrentWallpaperState(): Flow<CurrentWallpaper?> =
             dataStore.data
-                .map { preferences -> preferences[PreferenceKeys.CURRENT_WALLPAPER_NAME] }
+                .map { preferences ->
+                    preferences[PreferenceKeys.CURRENT_WALLPAPER_URI]?.toUri()?.let { uri ->
+                        CurrentWallpaper(
+                            wallpaper = Wallpaper(uri, preferences[PreferenceKeys.CURRENT_WALLPAPER_NAME] ?: ""),
+                            isFlipped = preferences[PreferenceKeys.CURRENT_WALLPAPER_FLIPPED] ?: false,
+                        )
+                    }
+                }
 
-        fun getCurrentWallpaperUri(): Flow<Uri?> =
+        /**
+         * The current wallpaper and its flip, read from one DataStore snapshot so the two always match.
+         * Emits null until a wallpaper has been chosen.
+         */
+        fun getCurrentWallpaper(): Flow<SetImageRequest?> =
             dataStore.data
-                .map { preferences -> preferences[PreferenceKeys.CURRENT_WALLPAPER_URI]?.toUri() }
-
-        fun isCurrentWallpaperFlipped(): Flow<Boolean> =
-            dataStore.data
-                .map { preferences -> preferences[PreferenceKeys.CURRENT_WALLPAPER_FLIPPED] ?: false }
+                .map { preferences ->
+                    preferences[PreferenceKeys.CURRENT_WALLPAPER_URI]?.let { uri ->
+                        SetImageRequest(
+                            uri = uri.toUri(),
+                            isFlipped = preferences[PreferenceKeys.CURRENT_WALLPAPER_FLIPPED] ?: false,
+                        )
+                    }
+                }
 
         fun getLibraryTabIndex(): Flow<Int> =
             dataStore.data
@@ -136,24 +174,19 @@ class WallpaperRepository
                 prefs[PreferenceKeys.NOTCH_HEIGHT] = settings.height
                 prefs[PreferenceKeys.NOTCH_CORNER_RADIUS] = settings.cornerRadius
             }
-            val intent = Intent("com.cheshire.wallpaperswitcher.UPDATE_NOTCH")
-            intent.setPackage(context.packageName)
-            intent.putExtra("enabled", settings.enabled)
-            intent.putExtra("color", settings.color)
-            intent.putExtra("height", settings.height)
-            intent.putExtra("cornerRadius", settings.cornerRadius)
-            context.sendBroadcast(intent)
         }
 
         private suspend fun readSetFromFile(fileName: String): Set<String> =
             withContext(ioDispatcher) {
                 mutexFor(fileName).withLock {
-                    val file = File(baseDir, fileName)
-                    if (!file.exists()) return@withLock emptySet()
                     try {
-                        file.readLines().filter { it.isNotBlank() }.toSet()
+                        atomicFile(fileName)
+                            .readText()
+                            .lines()
+                            .filter { it.isNotBlank() }
+                            .toSet()
                     } catch (e: Exception) {
-                        Log.e(TAG, "Error reading $fileName: ${e.message}")
+                        if (e !is FileNotFoundException) Log.e(TAG, "Error reading $fileName: ${e.message}")
                         emptySet()
                     }
                 }
@@ -165,14 +198,37 @@ class WallpaperRepository
         ) = withContext(ioDispatcher) {
             mutexFor(fileName).withLock {
                 try {
-                    val file = File(baseDir, fileName)
-                    file.writeText(set.joinToString("\n"))
+                    atomicFile(fileName).writeText(set.joinToString("\n"))
                 } catch (e: Exception) {
                     Log.e(TAG, "Error saving $fileName: ${e.message}")
                 }
             }
         }
 
+        /** True while the app still holds the read permission it took when the folder was picked. */
+        fun hasFolderAccess(uri: Uri): Boolean =
+            context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+
+        /**
+         * The folder's name for people: its path, such as "Pictures/Panoramas", on the device's own storage, or the
+         * name its provider gives it. Null if the provider can't say.
+         */
+        suspend fun getFolderLabel(uri: Uri): String? =
+            withContext(ioDispatcher) {
+                try {
+                    val documentId = DocumentsContract.getTreeDocumentId(uri)
+                    if (uri.authority == EXTERNAL_STORAGE_AUTHORITY) return@withContext storagePath(documentId)
+                    val documentUri = DocumentsContract.buildDocumentUriUsingTree(uri, documentId)
+                    context.contentResolver
+                        .query(documentUri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
+                        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error getting folder name: ${e.message}")
+                    null
+                }
+            }
+
+        /** The folder's last-modified time, or null if the folder can't be opened. */
         suspend fun getDirectoryLastModified(uri: Uri): Long? =
             withContext(ioDispatcher) {
                 try {
@@ -199,41 +255,40 @@ class WallpaperRepository
                 mutexFor(CACHE_FILE_NAME).withLock {
                     var folderUri: Uri? = null
                     var lastModified: Long? = null
-                    val list = mutableListOf<Pair<Uri, String>>()
+                    val list = mutableListOf<Wallpaper>()
                     try {
-                        val file = File(baseDir, CACHE_FILE_NAME)
-                        if (file.exists()) {
-                            file.bufferedReader().useLines { lines ->
-                                lines.forEach { line ->
-                                    when {
-                                        line.startsWith("# dir=") -> {
-                                            folderUri = line.substring(6).toUri()
-                                        }
+                        File(baseDir, OLD_CACHE_FILE_NAME).delete()
+                        atomicFile(CACHE_FILE_NAME).openRead().bufferedReader().useLines { lines ->
+                            lines.forEach { line ->
+                                when {
+                                    line.startsWith("# dir=") -> {
+                                        folderUri = line.substring(6).toUri()
+                                    }
 
-                                        line.startsWith("# lastModified=") -> {
-                                            lastModified = line.substring(15).toLongOrNull()
-                                        }
+                                    line.startsWith("# lastModified=") -> {
+                                        lastModified = line.substring(15).toLongOrNull()
+                                    }
 
-                                        line.isNotBlank() && !line.startsWith("#") -> {
-                                            val parts = line.split("|", limit = 2)
-                                            if (parts.size == 2) {
-                                                list.add(parts[0].toUri() to parts[1])
-                                            }
+                                    line.isNotBlank() && !line.startsWith("#") -> {
+                                        val parts = line.split("|", limit = 2)
+                                        if (parts.size == 2) {
+                                            list.add(Wallpaper(parts[0].toUri(), parts[1]))
                                         }
                                     }
                                 }
                             }
                         }
                     } catch (e: Exception) {
-                        Log.e(TAG, "Error loading cache: ${e.message}")
+                        if (e !is FileNotFoundException) Log.e(TAG, "Error loading cache: ${e.message}")
                     }
                     CacheData(folderUri, lastModified, list)
                 }
             }
 
-        suspend fun refreshCache(uri: Uri): List<Pair<Uri, String>> =
+        /** Lists the folder's images, oldest first by last-modified date, and saves the list as the cache. */
+        suspend fun refreshCache(uri: Uri): List<Wallpaper> =
             withContext(ioDispatcher) {
-                val newList = mutableListOf<Pair<Uri, String>>()
+                var newList = emptyList<Wallpaper>()
                 try {
                     val childrenUri =
                         DocumentsContract.buildChildDocumentsUriUsingTree(
@@ -248,6 +303,7 @@ class WallpaperRepository
                             arrayOf(
                                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
                             ),
                             null,
                             null,
@@ -257,14 +313,20 @@ class WallpaperRepository
                                 cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
                             val nameCol =
                                 cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                            val modifiedCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
 
+                            val found = mutableListOf<Pair<Long, Wallpaper>>()
                             while (cursor.moveToNext()) {
                                 val name = cursor.getString(nameCol) ?: ""
                                 if (imageExtensions.any { name.endsWith(it, ignoreCase = true) }) {
                                     val docId = cursor.getString(idCol)
-                                    newList.add(DocumentsContract.buildDocumentUriUsingTree(uri, docId) to name)
+                                    val modified =
+                                        if (modifiedCol >= 0 && !cursor.isNull(modifiedCol)) cursor.getLong(modifiedCol) else 0L
+                                    found.add(modified to Wallpaper(DocumentsContract.buildDocumentUriUsingTree(uri, docId), name))
                                 }
                             }
+                            // The sort order the grid calls "Oldest First". Stable, so ties keep the provider's order.
+                            newList = found.sortedBy { it.first }.map { it.second }
                         }
 
                     val currentModified = getDirectoryLastModified(uri)
@@ -278,12 +340,13 @@ class WallpaperRepository
         private suspend fun saveCacheToFile(
             folderUri: Uri,
             lastModified: Long?,
-            list: List<Pair<Uri, String>>,
+            list: List<Wallpaper>,
         ) = withContext(ioDispatcher) {
             mutexFor(CACHE_FILE_NAME).withLock {
                 try {
-                    val file = File(baseDir, CACHE_FILE_NAME)
-                    file.bufferedWriter().use { writer ->
+                    // tryWrite replaces the file only if the block finishes, and finishWrite closes the stream.
+                    atomicFile(CACHE_FILE_NAME).tryWrite { stream ->
+                        val writer = stream.bufferedWriter()
                         writer.write("# dir=$folderUri")
                         writer.newLine()
                         writer.write("# lastModified=${lastModified ?: 0}")
@@ -292,6 +355,7 @@ class WallpaperRepository
                             writer.write("$uri|$name")
                             writer.newLine()
                         }
+                        writer.flush()
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Error saving cache to file: ${e.message}")
@@ -299,64 +363,33 @@ class WallpaperRepository
             }
         }
 
-        suspend fun getImageResolution(uri: Uri): String =
+        /** The image's file size and pixel size. Reads only the image's header, not the whole image. */
+        suspend fun getImageInfo(uri: Uri): ImageInfo =
             withContext(ioDispatcher) {
-                var size = "Unknown"
+                var sizeBytes: Long? = null
+                var width: Int? = null
+                var height: Int? = null
                 try {
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        BitmapFactory.decodeStream(input, null, options)
-                        size = "${options.outWidth}x${options.outHeight}"
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error getting image resolution: ${e.message}")
-                }
-                size
-            }
-
-        suspend fun getImageSize(uri: Uri): String =
-            withContext(ioDispatcher) {
-                var sizeMb = "0.0 MB"
-                try {
-                    context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                        val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-                        if (cursor.moveToFirst() && sizeIndex != -1) {
-                            val sizeBytes = cursor.getLong(sizeIndex)
-                            sizeMb =
-                                String.format(Locale.US, "%.2f MB", sizeBytes.toDouble() / (1024 * 1024))
-                        }
+                    context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst() && !cursor.isNull(0)) sizeBytes = cursor.getLong(0)
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Error getting image size: ${e.message}")
                 }
-                sizeMb
-            }
-
-        suspend fun isManagingLockScreen(): Boolean =
-            withContext(ioDispatcher) {
-                val wm = WallpaperManager.getInstance(context)
-                val packageName = context.packageName
-                val serviceName = ScrollingWallpaperService::class.java.name
-
-                // 1. Check if our service is explicitly set as a Live Wallpaper for either screen
-                val systemInfo = wm.getWallpaperInfo(WallpaperManager.FLAG_SYSTEM) ?: wm.wallpaperInfo
-                val lockInfo = wm.getWallpaperInfo(WallpaperManager.FLAG_LOCK)
-
-                val isOurSystem =
-                    systemInfo?.let { it.packageName == packageName && it.serviceName == serviceName }
-                        ?: false
-                val isOurLock =
-                    lockInfo?.let { it.packageName == packageName && it.serviceName == serviceName }
-                        ?: false
-
-                // 2. Check if the lock screen is currently "Inheriting" from the system wallpaper.
-                // getWallpaperId(FLAG_LOCK) returns -1 if no specific wallpaper (static or live) is set for the lock screen.
-                val hasSeparateLockWallpaper = wm.getWallpaperId(WallpaperManager.FLAG_LOCK) >= 0
-
-                // We manage the lock screen if:
-                // - It's explicitly set to our Live Wallpaper service.
-                // - OR it's inherited from the system screen AND our service is set on the system screen.
-                isOurLock || (isOurSystem && !hasSeparateLockWallpaper)
+                try {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeStream(input, null, options)
+                        // -1 when the header couldn't be decoded.
+                        if (options.outWidth > 0 && options.outHeight > 0) {
+                            width = options.outWidth
+                            height = options.outHeight
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error getting image resolution: ${e.message}")
+                }
+                ImageInfo(sizeBytes, width, height)
             }
 
         suspend fun updateCurrentWallpaper(
@@ -369,43 +402,7 @@ class WallpaperRepository
                 preferences[PreferenceKeys.CURRENT_WALLPAPER_NAME] = name
                 preferences[PreferenceKeys.CURRENT_WALLPAPER_FLIPPED] = isFlipped
             }
-
-            val request = SetImageRequest(uri, isFlipped)
-            val updateIntent = Intent("com.cheshire.wallpaperswitcher.UPDATE_WALLPAPER")
-            updateIntent.setPackage(context.packageName)
-            updateIntent.putExtra("request", request)
-            context.sendBroadcast(updateIntent)
         }
-
-        suspend fun setLockScreen(request: SetImageRequest) =
-            withContext(ioDispatcher) {
-                try {
-                    val wallpaperManager = WallpaperManager.getInstance(context)
-                    context.contentResolver.openInputStream(request.uri)?.use { inputStream ->
-                        if (request.isFlipped) {
-                            val original = BitmapFactory.decodeStream(inputStream)
-                            val matrix = Matrix().apply { postScale(-1f, 1f) }
-                            val flipped =
-                                Bitmap.createBitmap(
-                                    original,
-                                    0,
-                                    0,
-                                    original.width,
-                                    original.height,
-                                    matrix,
-                                    true,
-                                )
-                            wallpaperManager.setBitmap(flipped, null, true, WallpaperManager.FLAG_LOCK)
-                            original.recycle()
-                            flipped.recycle()
-                        } else {
-                            wallpaperManager.setStream(inputStream, null, true, WallpaperManager.FLAG_LOCK)
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error setting lock screen: ${e.message}")
-                }
-            }
 
         suspend fun saveSeenImages(seenNames: Set<String>) {
             saveSetToFile(SEEN_IMAGES_FILE, seenNames)
@@ -415,7 +412,7 @@ class WallpaperRepository
             saveSetToFile(FAVORITES_FILE, favNames)
         }
 
-        suspend fun saveToRemoveImages(names: Set<String>) {
-            saveSetToFile(TO_REMOVE_FILE, names)
+        suspend fun saveTrashImages(names: Set<String>) {
+            saveSetToFile(TRASH_FILE, names)
         }
     }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,7 +32,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
 import androidx.compose.foundation.lazy.grid.LazyGridLayoutInfo
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -40,15 +41,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
@@ -71,287 +76,198 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Precision
+import com.cheshire.wallpaperswitcher.data.Wallpaper
 import com.cheshire.wallpaperswitcher.ui.components.EnlargedImageDialog
+import com.cheshire.wallpaperswitcher.ui.components.FOLDER_ACCESS_LOST_TEXT
 import com.cheshire.wallpaperswitcher.ui.viewmodel.SortOption
 import com.cheshire.wallpaperswitcher.ui.viewmodel.WallpaperViewModel
 import com.cheshire.wallpaperswitcher.util.DLog
 import kotlinx.coroutines.launch
-import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /**
- * Screen displaying a lazy-loaded grid of images.
- * Heavily optimized for huge datasets (10k+ images).
+ * A grid of images, for one of the Library's lists. Built for big folders (10k+ images).
+ * The Library owns the search, the sort and the viewer.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ImageGridScreen(
-    images: List<Pair<Uri, String>>,
+    images: List<Wallpaper>,
     viewModel: WallpaperViewModel,
-    onBack: () -> Unit,
-    showSort: Boolean = true,
-    currentSortOption: SortOption = SortOption.TIME_ADDED_DESC,
-    onSortOptionChange: (SortOption) -> Unit = {},
-    showHideToRemoveOption: Boolean = true,
-    initialHideToRemove: Boolean = true,
+    emptyText: String,
+    query: String,
+    sortOption: SortOption?,
+    // The list as shown, and the position in it.
+    onImageClick: (List<Wallpaper>, Int) -> Unit,
+    showHideTrashOption: Boolean = true,
+    initialHideTrash: Boolean = true,
+    // Shown in place of the Hide Trash chip, left of the image count.
+    header: (@Composable () -> Unit)? = null,
 ) {
-    var selectedImage by remember { mutableStateOf<Pair<Uri, String>?>(null) }
     val gridState = rememberLazyGridState()
-    val scope = rememberCoroutineScope()
 
-    // Search state
-    var searchQuery by remember { mutableStateOf("") }
-    var isSearchActive by remember { mutableStateOf(false) }
-
-    // To remove filtering state
-    var hideToRemove by remember { mutableStateOf(initialHideToRemove) }
-
-    val filteredImages =
-        remember(images, searchQuery, hideToRemove, viewModel.toRemoveNames) {
-            val base =
-                if (searchQuery.isBlank()) {
-                    images
-                } else {
-                    images.filter { it.second.contains(searchQuery, ignoreCase = true) }
-                }
-
-            if (hideToRemove) {
-                base.filter { it.second !in viewModel.toRemoveNames }
-            } else {
-                base
-            }
+    // Whether images in Trash are hidden.
+    var hideTrash by remember { mutableStateOf(initialHideTrash) }
+    val shownImages =
+        remember(images, hideTrash, viewModel.trashNames) {
+            if (hideTrash) images.filter { it.name !in viewModel.trashNames } else images
         }
 
-    // Scroll to top when sort option changes or filter toggles.
-    LaunchedEffect(currentSortOption, hideToRemove) {
+    // Back to the top when the order, the filter or the search changes.
+    LaunchedEffect(sortOption, hideTrash, query) {
         gridState.scrollToItem(0)
     }
 
-    // Handle back button: collapse search first if active
-    BackHandler(onBack = {
-        if (isSearchActive) {
-            isSearchActive = false
-        } else {
-            onBack()
-        }
-    })
-
     Column(modifier = Modifier.fillMaxSize()) {
-        SearchBar(
-            windowInsets = WindowInsets(top = 0.dp),
+        Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = if (isSearchActive) 0.dp else 16.dp)
-                    .padding(bottom = if (isSearchActive) 0.dp else 4.dp),
-            inputField = {
-                SearchBarDefaults.InputField(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    onSearch = {
-                        isSearchActive = false
-                        scope.launch { gridState.scrollToItem(0) }
-                    },
-                    expanded = isSearchActive,
-                    onExpandedChange = { isSearchActive = it },
-                    placeholder = { Text("Search wallpapers...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        SearchBarTrailingIcons(
-                            searchQuery = searchQuery,
-                            isSearchActive = isSearchActive,
-                            showSort = showSort,
-                            currentSortOption = currentSortOption,
-                            onSortOptionChange = onSortOptionChange,
-                            onClearSearch = { searchQuery = "" },
-                        )
-                    },
-                )
-            },
-            expanded = isSearchActive,
-            onExpandedChange = { isSearchActive = it },
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Live results in the search bar drop-down
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(filteredImages.take(20)) { imagePair ->
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                imagePair.second,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+            if (header != null) {
+                Box(modifier = Modifier.weight(1f)) { header() }
+            } else if (showHideTrashOption) {
+                Box(modifier = Modifier.weight(1f)) {
+                    FilterChip(
+                        selected = hideTrash,
+                        onClick = { hideTrash = !hideTrash },
+                        label = { Text("Hide Trash") },
+                        leadingIcon = {
+                            if (hideTrash) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         },
-                        leadingContent = {
-                            AsyncImage(
-                                model =
-                                    ImageRequest
-                                        .Builder(LocalContext.current)
-                                        .data(imagePair.first)
-                                        .size(100, 100)
-                                        .precision(Precision.INEXACT)
-                                        .build(),
-                                contentDescription = null,
-                                modifier =
-                                    Modifier
-                                        .size(48.dp)
-                                        .clip(RoundedCornerShape(8.dp)),
-                                contentScale = ContentScale.Crop,
-                            )
-                        },
-                        modifier =
-                            Modifier.clickable {
-                                selectedImage = imagePair
-                                isSearchActive = false
-                                scope.launch { gridState.scrollToItem(0) }
-                            },
-                    )
-                }
-            }
-        }
-
-        // Filter chips and count row
-        if (!isSearchActive) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (showHideToRemoveOption) {
-                    LazyRow(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        item {
-                            FilterChip(
-                                selected = hideToRemove,
-                                onClick = { hideToRemove = !hideToRemove },
-                                label = { Text("Hide Removed") },
-                                leadingIcon = {
-                                    if (hideToRemove) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                },
-                            )
-                        }
-                    }
-                } else {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-
-                Text(
-                    text = "${filteredImages.size} images",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-            }
-        }
-
-        Box(modifier = Modifier.weight(1f)) {
-            if (filteredImages.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        "No matching wallpapers",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             } else {
-                // Optimization: Grid content is isolated to prevent recomposing
-                // the whole grid when the 'selectedImage' dialog state changes.
-                WallpaperGrid(
-                    images = filteredImages,
-                    gridState = gridState,
-                    onImageClick = { selectedImage = it },
-                )
+                Spacer(modifier = Modifier.weight(1f))
+            }
 
-                VerticalGridScrollbar(
-                    gridState = gridState,
-                    thumbSize = 40.dp,
-                    modifier =
-                        Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(top = 8.dp, bottom = 48.dp, end = 12.dp),
-                )
+            Text(
+                text = if (shownImages.size == 1) "1 image" else "${shownImages.size} images",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+
+        Box(modifier = Modifier.weight(1f)) {
+            when {
+                // The first scan of a big folder can take a while. A later one keeps showing the old list.
+                viewModel.isScanning && viewModel.cachedImages.isEmpty() -> {
+                    ScanningIndicator()
+                }
+
+                shownImages.isEmpty() -> {
+                    CenteredText(
+                        when {
+                            viewModel.folderAccessLost -> FOLDER_ACCESS_LOST_TEXT
+                            query.isNotBlank() && images.isEmpty() -> "No names match \u201C$query\u201D."
+                            images.isNotEmpty() -> "Every image here is in Trash."
+                            else -> emptyText
+                        },
+                    )
+                }
+
+                else -> {
+                    WallpaperGrid(
+                        images = shownImages,
+                        gridState = gridState,
+                        favoriteNames = viewModel.favoriteNames,
+                        trashNames = viewModel.trashNames,
+                        currentName = viewModel.currentWallpaperName,
+                        onImageClick = { index -> onImageClick(shownImages, index) },
+                    )
+
+                    VerticalGridScrollbar(
+                        gridState = gridState,
+                        thumbSize = 40.dp,
+                        modifier =
+                            Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(top = 8.dp, bottom = 48.dp, end = 12.dp),
+                    )
+                }
             }
         }
     }
+}
 
-    selectedImage?.let { image ->
-        EnlargedImageDialog(
-            imagePair = image,
-            onDismiss = { selectedImage = null },
-            viewModel = viewModel,
-            onSetWallpaper = { request ->
-                viewModel.setWallpaper(request, image.second)
-                selectedImage = null
-                onBack()
-            },
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ScanningIndicator() {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        LoadingIndicator()
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            "Scanning the folder\u2026",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
 @Composable
-private fun SearchBarTrailingIcons(
-    searchQuery: String,
-    isSearchActive: Boolean,
-    showSort: Boolean,
+private fun CenteredText(text: String) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 32.dp),
+        )
+    }
+}
+
+/** The sort button, with a menu of the orders. */
+@Composable
+fun SortMenuButton(
     currentSortOption: SortOption,
     onSortOptionChange: (SortOption) -> Unit,
-    onClearSearch: () -> Unit,
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
-
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        if (searchQuery.isNotEmpty()) {
-            IconButton(onClick = onClearSearch) {
-                Icon(Icons.Default.Close, contentDescription = "Clear search")
-            }
+    Box {
+        IconButton(onClick = { showSortMenu = true }) {
+            Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort")
         }
-        if (showSort && !isSearchActive) {
-            Box {
-                IconButton(onClick = { showSortMenu = true }) {
-                    Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort")
-                }
-                DropdownMenu(
-                    expanded = showSortMenu,
-                    onDismissRequest = { showSortMenu = false },
-                ) {
-                    SortOption.entries.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option.displayName) },
-                            onClick = {
-                                onSortOptionChange(option)
-                                showSortMenu = false
-                            },
-                            trailingIcon = {
-                                if (option == currentSortOption) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = "Selected",
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            },
-                        )
-                    }
-                }
+        DropdownMenu(
+            expanded = showSortMenu,
+            onDismissRequest = { showSortMenu = false },
+        ) {
+            SortOption.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.displayName) },
+                    onClick = {
+                        onSortOptionChange(option)
+                        showSortMenu = false
+                    },
+                    trailingIcon = {
+                        if (option == currentSortOption) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Selected",
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    },
+                )
             }
         }
     }
@@ -359,9 +275,12 @@ private fun SearchBarTrailingIcons(
 
 @Composable
 private fun WallpaperGrid(
-    images: List<Pair<Uri, String>>,
+    images: List<Wallpaper>,
     gridState: LazyGridState,
-    onImageClick: (Pair<Uri, String>) -> Unit,
+    favoriteNames: Set<String>,
+    trashNames: Set<String>,
+    currentName: String?,
+    onImageClick: (Int) -> Unit,
 ) {
     val context = LocalContext.current
 
@@ -373,16 +292,16 @@ private fun WallpaperGrid(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        items(
+        itemsIndexed(
             items = images,
-            key = { it.second },
-            contentType = { "wallpaper_item" },
-        ) { imagePair ->
+            key = { _, image -> image.name },
+            contentType = { _, _ -> "wallpaper_item" },
+        ) { index, image ->
             val request =
-                remember(imagePair.first) {
+                remember(image.uri) {
                     ImageRequest
                         .Builder(context)
-                        .data(imagePair.first)
+                        .data(image.uri)
                         .size(300, 500)
                         .precision(Precision.INEXACT)
                         // Optimization: Use RGB_565 for thumbnails.
@@ -396,15 +315,28 @@ private fun WallpaperGrid(
                         .build()
                 }
 
-            AsyncImage(
-                model = request,
-                contentDescription = imagePair.second,
+            Box(
                 modifier =
                     Modifier
                         .aspectRatio(0.6f)
-                        .clickable { onImageClick(imagePair) },
-                contentScale = ContentScale.Crop,
-            )
+                        .clickable { onImageClick(index) },
+            ) {
+                AsyncImage(
+                    model = request,
+                    contentDescription = image.name,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+                ThumbnailBadges(
+                    isFavorite = image.name in favoriteNames,
+                    isInTrash = image.name in trashNames,
+                    isCurrent = image.name == currentName,
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(4.dp),
+                )
+            }
         }
     }
 }
@@ -532,18 +464,18 @@ private fun VerticalGridScrollbarThumb(
     }
 }
 
-private data class ScrollPosition(
+internal data class ScrollPosition(
     val ratio: Float,
     val px: Int,
 )
 
-private data class GridPosition(
+internal data class GridPosition(
     val itemIndex: Int,
     val itemOffset: Int,
     val gridPositionPx: Int,
 )
 
-private data class LayoutDetails(
+internal data class LayoutDetails(
     val columns: Int,
     val rows: Int,
     val itemHeightPx: Int,
@@ -559,22 +491,14 @@ private data class LayoutDetails(
     }
 
     fun calcPositionInGrid(ratio: Float): GridPosition {
-        val targetScrollPx = ratio * maxScrollPositionPx
-
-        val targetRowFloat = targetScrollPx / itemHeightPx
-        val targetRow = floor(targetRowFloat).toInt()
-        val targetItemFloat = targetRowFloat * columns
-        val targetItem =
-            targetItemFloat.toInt().coerceIn(0, totalItems)
-        val targetOffsetRatio = targetRowFloat - targetRow
-        val targetOffsetFloat =
-            targetOffsetRatio * itemHeightPx
-        val targetOffset = targetOffsetFloat.toInt()
+        // In whole pixels, so the bottom of the track is exactly the end of the grid.
+        val targetScrollPx = (ratio * maxScrollPositionPx).roundToInt()
+        val targetRow = targetScrollPx / itemHeightPx
 
         return GridPosition(
-            itemIndex = targetItem,
-            itemOffset = targetOffset,
-            gridPositionPx = targetScrollPx.toInt(),
+            itemIndex = (targetRow * columns).coerceIn(0, totalItems),
+            itemOffset = targetScrollPx % itemHeightPx,
+            gridPositionPx = targetScrollPx,
         )
     }
 
@@ -587,7 +511,7 @@ private data class LayoutDetails(
 
 // To properly work requires at least two rows ot items.
 // Returns null otherwise.
-private fun calculateLayoutDetails(layoutInfo: LazyGridLayoutInfo): LayoutDetails? {
+internal fun calculateLayoutDetails(layoutInfo: LazyGridLayoutInfo): LayoutDetails? {
     val visibleItems = layoutInfo.visibleItemsInfo
     // No items case.
     if (visibleItems.isEmpty()) {
@@ -615,12 +539,15 @@ private fun calculateLayoutDetails(layoutInfo: LazyGridLayoutInfo): LayoutDetail
         return null
     }
     val totalItems = layoutInfo.totalItemsCount
-    val maxRows = totalItems / columns
-    // True height with padding.
-    val itemHeight = firstItem.size.height + layoutInfo.afterContentPadding
-    val viewPortEndOffset = layoutInfo.viewportEndOffset
-    // We can only scroll to grid size subtracted by what we can see.
-    val maxScrollPositionPx = maxRows * itemHeight - viewPortEndOffset
+    // A part-filled last row counts too.
+    val maxRows = (totalItems + columns - 1) / columns
+    // A row's height with the gap under it.
+    val spacing = layoutInfo.mainAxisItemSpacing
+    val itemHeight = firstItem.size.height + spacing
+    // The rows with the gaps between them and the padding around them, less what the screen shows.
+    val contentHeight =
+        layoutInfo.beforeContentPadding + maxRows * itemHeight - spacing + layoutInfo.afterContentPadding
+    val maxScrollPositionPx = contentHeight - layoutInfo.viewportSize.height
     return LayoutDetails(
         columns = columns,
         rows = maxRows,
@@ -630,4 +557,44 @@ private fun calculateLayoutDetails(layoutInfo: LazyGridLayoutInfo): LayoutDetail
         firstItem = firstItem,
         lastItem = lastItem,
     )
+}
+
+/** Small marks in a thumbnail's corner: the current wallpaper, a favorite, and Trash. Nothing if none apply. */
+@Composable
+private fun ThumbnailBadges(
+    isFavorite: Boolean,
+    isInTrash: Boolean,
+    isCurrent: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (!isFavorite && !isInTrash && !isCurrent) return
+    Row(
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(50))
+                .background(Color.Black.copy(alpha = 0.55f))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (isCurrent) {
+            Text("Now", color = Color.White, style = MaterialTheme.typography.labelSmall)
+        }
+        if (isFavorite) {
+            Icon(
+                Icons.Default.Favorite,
+                contentDescription = "Favorite",
+                tint = Color.White,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+        if (isInTrash) {
+            Icon(
+                Icons.Default.Delete,
+                contentDescription = "In Trash",
+                tint = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
 }

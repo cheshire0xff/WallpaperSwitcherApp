@@ -1,9 +1,5 @@
 package com.cheshire.wallpaperswitcher.ui.components
 
-import android.app.WallpaperManager
-import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,13 +13,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.cheshire.wallpaperswitcher.service.ScrollingWallpaperService
 
 /**
  * Prompts the user to enable the Live Wallpaper engine if it's currently disabled.
  */
 @Composable
-fun EngineEnableCard(context: Context) {
+fun EngineEnableCard(onEnable: () -> Unit) {
     Card(
         modifier =
             Modifier
@@ -42,14 +37,7 @@ fun EngineEnableCard(context: Context) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
-            Button(onClick = {
-                val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
-                intent.putExtra(
-                    WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
-                    ComponentName(context, ScrollingWallpaperService::class.java),
-                )
-                context.startActivity(intent)
-            }) {
+            Button(onClick = onEnable) {
                 Text("Enable Engine Now")
             }
         }

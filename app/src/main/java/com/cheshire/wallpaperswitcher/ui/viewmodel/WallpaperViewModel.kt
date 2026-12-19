@@ -8,20 +8,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.cheshire.wallpaperswitcher.data.ImageInfo
 import com.cheshire.wallpaperswitcher.data.NotchSettings
 import com.cheshire.wallpaperswitcher.data.SetImageRequest
+import com.cheshire.wallpaperswitcher.data.SystemWallpaper
+import com.cheshire.wallpaperswitcher.data.Wallpaper
 import com.cheshire.wallpaperswitcher.data.WallpaperRepository
+import com.cheshire.wallpaperswitcher.domain.WallpaperLibrary
+import com.cheshire.wallpaperswitcher.domain.WallpaperSwitcher
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
-data class WallpaperMetadata(
-    val fileSizeMb: String = "0.0 MB",
-    val dimensions: String = "0x0",
-)
 
 enum class SortOption(
     val displayName: String,
@@ -37,14 +37,26 @@ class WallpaperViewModel
     @Inject
     constructor(
         private val repository: WallpaperRepository,
+        private val systemWallpaper: SystemWallpaper,
+        private val library: WallpaperLibrary,
+        private val switcher: WallpaperSwitcher,
     ) : ViewModel() {
         val appDataDir: String = repository.baseDir.absolutePath
 
+        // Copies of the library's state, for the screens. Code here reads the library itself, which is never behind.
         var folderUri by mutableStateOf<Uri?>(null)
             private set
-        var cachedImages by mutableStateOf<List<Pair<Uri, String>>>(emptyList())
+
+        /** The folder as people know it, such as "Pictures/Panoramas". Null while there's none, or it's unknown. */
+        var folderLabel by mutableStateOf<String?>(null)
             private set
-        var isCaching by mutableStateOf(false)
+        var cachedImages by mutableStateOf<List<Wallpaper>>(emptyList())
+            private set
+        var isScanning by mutableStateOf(false)
+            private set
+
+        /** The saved folder can't be opened (permission gone, or moved or renamed), so the list is empty. */
+        var folderAccessLost by mutableStateOf(false)
             private set
         var currentWallpaperName by mutableStateOf<String?>(null)
             private set
@@ -52,15 +64,18 @@ class WallpaperViewModel
             private set
         var currentWallpaperFlipped by mutableStateOf(false)
             private set
-        var currentMetadata by mutableStateOf(WallpaperMetadata())
+        var currentImageInfo by mutableStateOf(ImageInfo())
             private set
         var seenImageNames by mutableStateOf<Set<String>>(emptySet())
             private set
         var favoriteNames by mutableStateOf<Set<String>>(emptySet())
             private set
-        var toRemoveNames by mutableStateOf<Set<String>>(emptySet())
+        var trashNames by mutableStateOf<Set<String>>(emptySet())
             private set
 
+        /** Whether our engine is the live wallpaper. Read at once, so the "Engine disabled" card doesn't flash. */
+        var isEngineEnabled by mutableStateOf(systemWallpaper.isEngineActive())
+            private set
         var managesLockScreen by mutableStateOf(false)
             private set
 
@@ -73,21 +88,21 @@ class WallpaperViewModel
             private set
         var historySortOption by mutableStateOf(SortOption.TIME_ADDED_DESC)
             private set
-        var toRemoveSortOption by mutableStateOf(SortOption.TIME_ADDED_DESC)
+        var trashSortOption by mutableStateOf(SortOption.TIME_ADDED_DESC)
             private set
 
         var notchSettings by mutableStateOf(NotchSettings())
             private set
 
-        // Map of filename -> Uri for quick lookup, derived from cachedImages
+        // The images by file name, to look up the lists of names
         private val imageMap by derivedStateOf {
-            cachedImages.associate { it.second to it.first }
+            cachedImages.associateBy { it.name }
         }
 
-        private fun List<Pair<Uri, String>>.applySort(option: SortOption): List<Pair<Uri, String>> =
+        private fun List<Wallpaper>.applySort(option: SortOption): List<Wallpaper> =
             when (option) {
-                SortOption.NAME_ASC -> sortedBy { it.second }
-                SortOption.NAME_DESC -> sortedByDescending { it.second }
+                SortOption.NAME_ASC -> sortedBy { it.name }
+                SortOption.NAME_DESC -> sortedByDescending { it.name }
                 SortOption.TIME_ADDED_ASC -> this
                 SortOption.TIME_ADDED_DESC -> reversed()
             }
@@ -98,202 +113,119 @@ class WallpaperViewModel
 
         // Derived states for library screens to avoid re-mapping on every recomposition
         val favoriteImages by derivedStateOf {
-            favoriteNames.mapNotNull { name -> imageMap[name]?.let { it to name } }.applySort(favoritesSortOption)
+            favoriteNames.mapNotNull { imageMap[it] }.applySort(favoritesSortOption)
         }
 
         val historyImages by derivedStateOf {
-            seenImageNames.mapNotNull { name -> imageMap[name]?.let { it to name } }.applySort(historySortOption)
+            seenImageNames.mapNotNull { imageMap[it] }.applySort(historySortOption)
         }
 
-        val toRemoveImages by derivedStateOf {
-            toRemoveNames.mapNotNull { name -> imageMap[name]?.let { it to name } }.applySort(toRemoveSortOption)
+        val trashImages by derivedStateOf {
+            trashNames.mapNotNull { imageMap[it] }.applySort(trashSortOption)
         }
 
-        // Exposed for the images screen
-        var shuffledQueue by mutableStateOf<List<Pair<Uri, String>>>(emptyList())
+        /** The images not shown yet this round, in the order Next will show them. A copy of the switcher's. */
+        var shuffledQueue by mutableStateOf<List<Wallpaper>>(emptyList())
             private set
 
-        // Manages the shuffling and non-repeating queue logic
-        private val playlist = WallpaperPlaylist()
-
         init {
+            copy(library.folderUri) { folderUri = it }
+            copy(library.images) { cachedImages = it }
+            copy(library.isScanning) { isScanning = it }
+            copy(library.folderAccessLost) { folderAccessLost = it }
+            copy(library.seen) { seenImageNames = it }
+            copy(library.favorites) { favoriteNames = it }
+            copy(library.trash) { trashNames = it }
+            copy(switcher.queue) { shuffledQueue = it }
             viewModelScope.launch {
-                folderUri = repository.getFolderUri().first()
-                currentWallpaperName = repository.getCurrentWallpaperName().first()
-                currentWallpaperUri = repository.getCurrentWallpaperUri().first()
-                currentWallpaperFlipped = repository.isCurrentWallpaperFlipped().first()
-                seenImageNames = repository.getSeenImages()
-                favoriteNames = repository.getFavoriteImages()
-                toRemoveNames = repository.getToRemoveImages()
+                library.folderUri.collectLatest { uri -> folderLabel = uri?.let { repository.getFolderLabel(it) } }
+            }
+            // The current image and its info change together, once the info has loaded, so the dashboard never
+            // shows an image with another one's size and crossfades once per switch.
+            viewModelScope.launch {
+                switcher.current.collectLatest { current ->
+                    val uri = current?.wallpaper?.uri
+                    val info =
+                        when (uri) {
+                            null -> ImageInfo()
+                            currentWallpaperUri -> currentImageInfo
+                            else -> getImageInfo(uri)
+                        }
+                    currentWallpaperUri = uri
+                    currentWallpaperName = current?.wallpaper?.name
+                    currentWallpaperFlipped = current?.isFlipped ?: false
+                    currentImageInfo = info
+                }
+            }
+
+            viewModelScope.launch {
                 libraryTabIndex = repository.getLibraryTabIndex().first()
                 notchSettings = repository.getNotchSettings().first()
-
-                folderUri?.let { refreshCache() }
-                currentWallpaperUri?.let { updateMetadata(it) }
-                updateLockScreenStatus()
+                refreshSystemStatus()
+                // A big folder can take seconds to list. The switcher picks a first image if there's none yet.
+                library.load()
             }
         }
 
-        fun updateLockScreenStatus() {
+        private fun <T> copy(
+            flow: StateFlow<T>,
+            set: (T) -> Unit,
+        ) {
+            viewModelScope.launch { flow.collect { set(it) } }
+        }
+
+        /** Rereads the system's wallpaper settings, which can change while the app is in the background. */
+        fun refreshSystemStatus() {
+            isEngineEnabled = systemWallpaper.isEngineActive()
             viewModelScope.launch {
-                managesLockScreen = repository.isManagingLockScreen()
+                managesLockScreen = systemWallpaper.managesLockScreen()
             }
         }
+
+        /** The system's live wallpaper picker, opened on our engine. */
+        fun livePickerIntent() = systemWallpaper.livePickerIntent()
 
         fun updateFolderUri(uri: Uri) {
-            folderUri = uri
-            viewModelScope.launch {
-                repository.saveFolderUri(uri)
-                refreshCache()
-            }
-        }
-
-        private fun refreshCache() {
-            val uri = folderUri ?: return
-            viewModelScope.launch {
-                isCaching = true
-                val cache = repository.loadCache()
-                val currentModified = repository.getDirectoryLastModified(uri)
-
-                val isCacheValid =
-                    cache.folderUri != null &&
-                        cache.folderUri == uri &&
-                        cache.lastModified != null &&
-                        currentModified != null &&
-                        currentModified == cache.lastModified &&
-                        cache.images.isNotEmpty()
-
-                cachedImages =
-                    if (isCacheValid) {
-                        cache.images
-                    } else {
-                        repository.refreshCache(uri)
-                    }
-
-                // Sync the playlist with the new image list and current history
-                playlist.updateData(cachedImages, seenImageNames, toRemoveNames)
-                shuffledQueue = playlist.getQueue()
-
-                if (currentWallpaperUri == null && cachedImages.isNotEmpty()) {
-                    setInitialWallpaper()
-                }
-                isCaching = false
-            }
-        }
-
-        private suspend fun setInitialWallpaper() {
-            val pair = playlist.getNext() ?: return
-            shuffledQueue = playlist.getQueue()
-            currentWallpaperUri = pair.first
-            currentWallpaperName = pair.second
-            currentWallpaperFlipped = false
-
-            markAsSeen(pair.second)
-            repository.updateCurrentWallpaper(pair.first, pair.second, false)
-            updateMetadata(pair.first)
+            viewModelScope.launch { library.setFolder(uri) }
         }
 
         fun nextWallpaper() {
-            if (cachedImages.isEmpty()) return
-            viewModelScope.launch {
-                val pair =
-                    playlist.getNext() ?: run {
-                        resetSeen()
-                        playlist.getNext() ?: return@launch
-                    }
-                markAsSeen(pair.second)
-                repository.updateCurrentWallpaper(pair.first, pair.second, false)
-                updateMetadata(pair.first)
-                shuffledQueue = playlist.getQueue()
-                currentWallpaperUri = pair.first
-                currentWallpaperName = pair.second
-                currentWallpaperFlipped = false
-            }
+            viewModelScope.launch { switcher.next() }
         }
 
         fun setWallpaper(
             request: SetImageRequest,
             name: String,
         ) {
+            viewModelScope.launch { switcher.show(Wallpaper(request.uri, name), request.isFlipped) }
+        }
+
+        /** [onDone] gets whether the lock screen was set. */
+        fun setLockScreenOnly(
+            request: SetImageRequest,
+            onDone: (Boolean) -> Unit,
+        ) {
             viewModelScope.launch {
-                currentWallpaperUri = request.uri
-                currentWallpaperName = name
-                currentWallpaperFlipped = request.isFlipped
-
-                markAsSeen(name)
-                repository.updateCurrentWallpaper(request.uri, name, request.isFlipped)
-                updateMetadata(request.uri)
-
-                // Remove from queue if it was there
-                playlist.removeFromQueue(request.uri)
-                shuffledQueue = playlist.getQueue()
+                onDone(systemWallpaper.setLockScreen(request))
+                refreshSystemStatus()
             }
         }
 
-        fun setLockScreenOnly(request: SetImageRequest) {
-            viewModelScope.launch {
-                repository.setLockScreen(request)
-                updateLockScreenStatus()
-            }
-        }
-
-        private suspend fun updateMetadata(uri: Uri) {
-            currentMetadata = fetchMetadata(uri)
-        }
-
-        suspend fun fetchMetadata(uri: Uri): WallpaperMetadata =
-            coroutineScope {
-                val res = async { repository.getImageResolution(uri) }
-                val sizeMb = async { repository.getImageSize(uri) }
-                WallpaperMetadata(sizeMb.await(), res.await())
-            }
-
-        private suspend fun markAsSeen(name: String) {
-            if (name !in seenImageNames) {
-                val newSeen = seenImageNames + name
-                seenImageNames = newSeen
-                repository.saveSeenImages(newSeen)
-                playlist.updateSeenHistory(newSeen)
-            }
-        }
+        suspend fun getImageInfo(uri: Uri): ImageInfo = repository.getImageInfo(uri)
 
         fun toggleFavorite(name: String? = null) {
             val targetName = name ?: currentWallpaperName ?: return
-            val newFavorites =
-                if (targetName in favoriteNames) {
-                    favoriteNames - targetName
-                } else {
-                    favoriteNames + targetName
-                }
-            favoriteNames = newFavorites
-            viewModelScope.launch {
-                repository.saveFavorites(newFavorites)
-            }
+            viewModelScope.launch { library.toggleFavorite(targetName) }
         }
 
-        fun toggleToRemove(name: String? = null) {
+        fun toggleTrash(name: String? = null) {
             val targetName = name ?: currentWallpaperName ?: return
-            val newToRemove =
-                if (targetName in toRemoveNames) {
-                    toRemoveNames - targetName
-                } else {
-                    toRemoveNames + targetName
-                }
-            toRemoveNames = newToRemove
-            viewModelScope.launch {
-                repository.saveToRemoveImages(newToRemove)
-            }
-            playlist.updateToRemoveNames(newToRemove)
-            shuffledQueue = playlist.getQueue()
+            viewModelScope.launch { library.toggleTrash(targetName) }
         }
 
+        /** Starts a new round: every image counts as not shown again. */
         fun resetSeen() {
-            seenImageNames = emptySet()
-            viewModelScope.launch {
-                repository.saveSeenImages(emptySet())
-            }
-            playlist.updateSeenHistory(emptySet())
-            shuffledQueue = playlist.getQueue()
+            viewModelScope.launch { switcher.startNewRound() }
         }
 
         fun saveLibraryTabIndex(index: Int) {
@@ -315,8 +247,8 @@ class WallpaperViewModel
             historySortOption = option
         }
 
-        fun updateToRemoveSortOption(option: SortOption) {
-            toRemoveSortOption = option
+        fun updateTrashSortOption(option: SortOption) {
+            trashSortOption = option
         }
 
         fun updateNotchSettings(settings: NotchSettings) {
@@ -326,65 +258,3 @@ class WallpaperViewModel
             }
         }
     }
-
-/**
- * Internal helper class that manages a shuffled queue of images.
- * It automatically regens the queue when empty based on the unseen subset.
- */
-private class WallpaperPlaylist {
-    private var allImages: List<Pair<Uri, String>> = emptyList()
-    private var seenNames: Set<String> = emptySet()
-    private var toRemoveNames: Set<String> = emptySet()
-    private val queue = mutableListOf<Pair<Uri, String>>()
-
-    /**
-     * Updates the master list and history, and regenerates the queue.
-     */
-    fun updateData(
-        all: List<Pair<Uri, String>>,
-        seen: Set<String>,
-        toRemove: Set<String>,
-    ) {
-        allImages = all
-        seenNames = seen
-        toRemoveNames = toRemove
-        regenerateQueue()
-    }
-
-    /**
-     * Updates the history set. If the history is cleared, regens the queue immediately.
-     */
-    fun updateSeenHistory(seen: Set<String>) {
-        seenNames = seen
-        if (seen.isEmpty()) regenerateQueue()
-    }
-
-    fun updateToRemoveNames(toRemove: Set<String>) {
-        toRemoveNames = toRemove
-        // Remove any newly added 'toRemove' items from the active queue
-        queue.removeAll { it.second in toRemoveNames }
-    }
-
-    private fun regenerateQueue() {
-        queue.clear()
-        queue.addAll(allImages.filter { it.second !in seenNames && it.second !in toRemoveNames }.shuffled())
-    }
-
-    /**
-     * Returns the next image from the shuffled queue.
-     * If the queue is empty, it attempts to regenerate from unseen images.
-     * Returns null only if NO unseen images exist.
-     */
-    fun getNext(): Pair<Uri, String>? {
-        if (queue.isEmpty()) {
-            regenerateQueue()
-        }
-        return if (queue.isNotEmpty()) queue.removeAt(0) else null
-    }
-
-    fun getQueue(): List<Pair<Uri, String>> = queue.toList()
-
-    fun removeFromQueue(uri: Uri) {
-        queue.removeAll { it.first == uri }
-    }
-}
