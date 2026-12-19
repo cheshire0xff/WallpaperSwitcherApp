@@ -2,7 +2,6 @@ package com.cheshire.wallpaperswitcher.data
 
 import android.app.WallpaperManager
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -105,6 +104,21 @@ class WallpaperRepository
             dataStore.data
                 .map { preferences -> preferences[PreferenceKeys.CURRENT_WALLPAPER_URI]?.toUri() }
 
+        /**
+         * The current wallpaper and its flip, read from one DataStore snapshot so the two always match.
+         * Emits null until a wallpaper has been chosen.
+         */
+        fun getCurrentWallpaper(): Flow<SetImageRequest?> =
+            dataStore.data
+                .map { preferences ->
+                    preferences[PreferenceKeys.CURRENT_WALLPAPER_URI]?.let { uri ->
+                        SetImageRequest(
+                            uri = uri.toUri(),
+                            isFlipped = preferences[PreferenceKeys.CURRENT_WALLPAPER_FLIPPED] ?: false,
+                        )
+                    }
+                }
+
         fun isCurrentWallpaperFlipped(): Flow<Boolean> =
             dataStore.data
                 .map { preferences -> preferences[PreferenceKeys.CURRENT_WALLPAPER_FLIPPED] ?: false }
@@ -136,13 +150,6 @@ class WallpaperRepository
                 prefs[PreferenceKeys.NOTCH_HEIGHT] = settings.height
                 prefs[PreferenceKeys.NOTCH_CORNER_RADIUS] = settings.cornerRadius
             }
-            val intent = Intent("com.cheshire.wallpaperswitcher.UPDATE_NOTCH")
-            intent.setPackage(context.packageName)
-            intent.putExtra("enabled", settings.enabled)
-            intent.putExtra("color", settings.color)
-            intent.putExtra("height", settings.height)
-            intent.putExtra("cornerRadius", settings.cornerRadius)
-            context.sendBroadcast(intent)
         }
 
         private suspend fun readSetFromFile(fileName: String): Set<String> =
@@ -369,12 +376,6 @@ class WallpaperRepository
                 preferences[PreferenceKeys.CURRENT_WALLPAPER_NAME] = name
                 preferences[PreferenceKeys.CURRENT_WALLPAPER_FLIPPED] = isFlipped
             }
-
-            val request = SetImageRequest(uri, isFlipped)
-            val updateIntent = Intent("com.cheshire.wallpaperswitcher.UPDATE_WALLPAPER")
-            updateIntent.setPackage(context.packageName)
-            updateIntent.putExtra("request", request)
-            context.sendBroadcast(updateIntent)
         }
 
         suspend fun setLockScreen(request: SetImageRequest) =

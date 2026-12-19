@@ -15,11 +15,11 @@ Found during the design review. Line numbers are as of commit `233668c`.
   runs there too. Both block the engine's thread, so it skips frames while switching.
   Fix: decode with `withContext(Dispatchers.IO)` and hand the bitmap to the renderer on Main,
   so the renderer stays single-threaded.
-- [ ] **A flipped wallpaper comes back unflipped after a reboot or engine restart.**
+- [x] **A flipped wallpaper comes back unflipped after a reboot or engine restart.**
   On startup the engine calls `loadWallpaper(it)` without the flipped flag
   ([ScrollingWallpaperService.kt:121](app/src/main/java/com/cheshire/wallpaperswitcher/service/ScrollingWallpaperService.kt#L121)).
   Fix: also read `repository.isCurrentWallpaperFlipped().first()`. The DataStore simplification below fixes this too.
-- [ ] **The broadcast receiver is exported.** It's registered with `RECEIVER_EXPORTED`
+- [x] **The broadcast receiver is exported.** It's registered with `RECEIVER_EXPORTED`
   ([ScrollingWallpaperService.kt:114](app/src/main/java/com/cheshire/wallpaperswitcher/service/ScrollingWallpaperService.kt#L114)),
   so any app on the device can send `UPDATE_WALLPAPER` / `UPDATE_NOTCH`.
   Fix: use `RECEIVER_NOT_EXPORTED`. The DataStore simplification below removes the receiver entirely.
@@ -75,7 +75,7 @@ Found during the design review. Line numbers are as of commit `233668c`.
 
 ## Simplifications
 
-- [ ] **Have the engine watch DataStore instead of listening for broadcasts.** Right now the engine reads
+- [x] **Have the engine watch DataStore instead of listening for broadcasts.** Right now the engine reads
   DataStore once at startup and then gets the same values again through broadcasts the repository sends right after
   each write ([WallpaperRepository.kt:139](app/src/main/java/com/cheshire/wallpaperswitcher/data/WallpaperRepository.kt#L139),
   [:374](app/src/main/java/com/cheshire/wallpaperswitcher/data/WallpaperRepository.kt#L374)).

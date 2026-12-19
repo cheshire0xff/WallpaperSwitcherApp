@@ -109,6 +109,17 @@ class WallpaperRepositoryTest {
         }
 
     @Test
+    fun `getCurrentWallpaper is null until set, then carries the flip`() =
+        runTest {
+            assertNull(repository.getCurrentWallpaper().first())
+
+            val uri = Uri.parse("content://media/external/images/media/2")
+            repository.updateCurrentWallpaper(uri, "flipped.jpg", isFlipped = true)
+
+            assertEquals(SetImageRequest(uri, isFlipped = true), repository.getCurrentWallpaper().first())
+        }
+
+    @Test
     fun `loadCache returns empty data when file does not exist`() =
         runTest {
             val result = repository.loadCache()

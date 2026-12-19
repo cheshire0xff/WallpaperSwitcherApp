@@ -1,18 +1,12 @@
 package com.cheshire.wallpaperswitcher.service
 
 import android.app.WallpaperManager
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.service.wallpaper.WallpaperService
 import android.util.Log
 import android.view.Choreographer
 import android.view.SurfaceHolder
-import com.cheshire.wallpaperswitcher.data.NotchSettings
-import com.cheshire.wallpaperswitcher.data.SetImageRequest
 import com.cheshire.wallpaperswitcher.data.WallpaperRepository
 import com.cheshire.wallpaperswitcher.util.DLog
 import dagger.hilt.android.AndroidEntryPoint
@@ -20,25 +14,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
  * Live Wallpaper Service that handles image rendering and horizontal scrolling.
- * This service manages the lifecycle of the wallpaper engine and coordinates
- * wallpaper updates via broadcasts.
+ * Each engine follows the current wallpaper and notch settings in DataStore.
  */
 @AndroidEntryPoint
 class ScrollingWallpaperService : WallpaperService() {
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-
     @Inject
     lateinit var repository: WallpaperRepository
-
-    override fun onCreate() {
-        super.onCreate()
-    }
 
     /**
      * Creates and returns a new [ScrollingEngine] instance.
@@ -46,11 +34,6 @@ class ScrollingWallpaperService : WallpaperService() {
     override fun onCreateEngine(): Engine {
         DLog.v("WallpaperService", "Service: onCreateEngine called")
         return ScrollingEngine()
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        serviceScope.cancel()
     }
 
     /**
@@ -64,38 +47,11 @@ class ScrollingWallpaperService : WallpaperService() {
         private val renderer = ScrollingWallpaperRenderer()
         private var isFramePending = false
 
-        /**
-         * Listens for broadcasts to refresh the current wallpaper or notch settings.
-         */
-        private val receiver =
-            object : BroadcastReceiver() {
-                override fun onReceive(
-                    context: Context,
-                    intent: Intent,
-                ) {
-                    when (intent.action) {
-                        "com.cheshire.wallpaperswitcher.UPDATE_WALLPAPER" -> {
-                            val request = intent.getParcelableExtra("request", SetImageRequest::class.java)
-                            DLog.i("WallpaperService", "Update received (Preview: $isPreview): $request")
-                            request?.let { req ->
-                                loadWallpaper(req.uri, req.isFlipped)
-                            }
-                        }
-
-                        "com.cheshire.wallpaperswitcher.UPDATE_NOTCH" -> {
-                            val enabled = intent.getBooleanExtra("enabled", false)
-                            val color = intent.getIntExtra("color", 0xFF000000.toInt())
-                            val height = intent.getIntExtra("height", 100)
-                            val cornerRadius = intent.getIntExtra("cornerRadius", 0)
-                            renderer.updateNotchSettings(NotchSettings(enabled, color, height, cornerRadius))
-                            scheduleDraw()
-                        }
-                    }
-                }
-            }
+        // One scope per engine: the real wallpaper and the system picker's preview are separate engines.
+        private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
         /**
-         * Initializes the engine, sets up the broadcast receiver, and loads the initial wallpaper.
+         * Initializes the engine and starts following the current wallpaper and notch settings.
          */
         override fun onCreate(surfaceHolder: SurfaceHolder?) {
             super.onCreate(surfaceHolder)
@@ -106,19 +62,18 @@ class ScrollingWallpaperService : WallpaperService() {
             // Suggest double width to encourage launchers to provide scroll offsets.
             wm.suggestDesiredDimensions(metrics.widthPixels * 2, metrics.heightPixels)
 
-            val filter =
-                IntentFilter().apply {
-                    addAction("com.cheshire.wallpaperswitcher.UPDATE_WALLPAPER")
-                    addAction("com.cheshire.wallpaperswitcher.UPDATE_NOTCH")
+            // The first value covers startup and later values cover changes. distinctUntilChanged
+            // matters because DataStore emits on every edit, such as saving the library tab.
+            engineScope.launch {
+                repository.getCurrentWallpaper().distinctUntilChanged().collectLatest { request ->
+                    DLog.i("WallpaperService", "Wallpaper changed (Preview: $isPreview): $request")
+                    request?.let { loadWallpaper(it.uri, it.isFlipped) }
                 }
-            registerReceiver(receiver, filter, RECEIVER_EXPORTED)
-
-            serviceScope.launch {
-                val uri = repository.getCurrentWallpaperUri().first()
-                val notch = repository.getNotchSettings().first()
-                renderer.updateNotchSettings(notch)
-                uri?.let {
-                    loadWallpaper(it)
+            }
+            engineScope.launch {
+                repository.getNotchSettings().distinctUntilChanged().collect { settings ->
+                    renderer.updateNotchSettings(settings)
+                    scheduleDraw()
                 }
             }
         }
@@ -160,7 +115,8 @@ class ScrollingWallpaperService : WallpaperService() {
         override fun onDestroy() {
             DLog.v("WallpaperService", "Engine onDestroy (Preview: $isPreview)")
             super.onDestroy()
-            unregisterReceiver(receiver)
+            // Cancel first, so a load in progress can't hand a bitmap to the recycled renderer.
+            engineScope.cancel()
             isFramePending = false
             Choreographer.getInstance().removeFrameCallback(this)
             renderer.recycle()

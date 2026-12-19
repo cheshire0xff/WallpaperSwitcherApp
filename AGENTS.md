@@ -43,10 +43,10 @@ All code is under `app/src/main/java/com/cheshire/wallpaperswitcher/`.
 
 ### How a wallpaper change reaches the engine
 
-The ViewModel calls `repository.updateCurrentWallpaper(...)`, which writes DataStore and then sends an
-`UPDATE_WALLPAPER` broadcast with a Parcelable `SetImageRequest`. Notch changes send `UPDATE_NOTCH`.
-The engine reads DataStore once at startup and then listens for those broadcasts.
-[plan.md](plan.md) step 6 replaces the broadcasts with the engine collecting DataStore flows. Update this section when that lands.
+The ViewModel calls `repository.updateCurrentWallpaper(...)`, which writes the URI, name and flip to DataStore.
+Each engine collects `repository.getCurrentWallpaper()` and `repository.getNotchSettings()` in its own
+`engineScope`, with `distinctUntilChanged`, so the first value loads the wallpaper at startup and later values
+apply changes. Anything that writes DataStore changes the wallpaper. There are no broadcasts.
 
 ## Decisions to keep
 
