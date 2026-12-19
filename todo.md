@@ -6,7 +6,7 @@ Found during the design review. Line numbers are as of commit `233668c`.
 
 ### Wallpaper engine
 
-- [ ] **Main-thread decoding: `loadWallpaper` decodes the full-resolution image on the main thread.**
+- [x] **Main-thread decoding: `loadWallpaper` decodes the full-resolution image on the main thread.**
   `BitmapFactory.decodeStream`
   ([ScrollingWallpaperService.kt:212](app/src/main/java/com/cheshire/wallpaperswitcher/service/ScrollingWallpaperService.kt#L212))
   runs from the broadcast receiver's `onReceive` and from a `Dispatchers.Main` scope. The renderer's

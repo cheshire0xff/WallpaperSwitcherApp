@@ -1,6 +1,7 @@
 package com.cheshire.wallpaperswitcher.service
 
 import android.app.WallpaperManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.service.wallpaper.WallpaperService
@@ -10,13 +11,16 @@ import android.view.SurfaceHolder
 import com.cheshire.wallpaperswitcher.data.WallpaperRepository
 import com.cheshire.wallpaperswitcher.util.DLog
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -155,24 +159,39 @@ class ScrollingWallpaperService : WallpaperService() {
         }
 
         /**
-         * Loads a bitmap from the specified URI and prepares the renderer.
-         *
-         * @param uri The URI of the image to load.
+         * Decodes and scales the image on IO, then hands both bitmaps to the renderer on Main.
+         * [collectLatest] cancels a load that a newer wallpaper overtakes; its bitmaps are recycled here.
          */
-        private fun loadWallpaper(
+        private suspend fun loadWallpaper(
             uri: Uri,
-            flipped: Boolean = false,
+            flipped: Boolean,
         ) {
+            val viewHeight = renderer.viewportHeight
+            var original: Bitmap? = null
+            var scaled: Bitmap? = null
             try {
-                contentResolver.openInputStream(uri)?.use { stream ->
-                    val newBitmap = BitmapFactory.decodeStream(stream)
-                    if (newBitmap != null) {
-                        renderer.prepareBitmap(newBitmap, flipped)
-                        scheduleDraw()
+                withContext(Dispatchers.IO) {
+                    original = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                    ensureActive()
+                    val decoded = original
+                    if (decoded != null && viewHeight > 0) {
+                        scaled = ScrollingWallpaperRenderer.scaleToHeight(decoded, viewHeight, flipped)
                     }
                 }
+                val decoded = original ?: return
+                renderer.setBitmaps(decoded, scaled, viewHeight, flipped)
+                // The renderer owns them now.
+                original = null
+                scaled = null
+                scheduleDraw()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("WallpaperService", "Load error", e)
+            } finally {
+                // Still set only if the load was cancelled or failed before the hand-over.
+                if (scaled !== original) scaled?.recycle()
+                original?.recycle()
             }
         }
 

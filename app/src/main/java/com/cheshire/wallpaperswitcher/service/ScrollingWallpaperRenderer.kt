@@ -13,6 +13,9 @@ import com.cheshire.wallpaperswitcher.util.NotchPathUtil
 /**
  * Helper class to handle wallpaper dimension calculations and matrix transformations.
  * It manages the scaling and positioning of the wallpaper bitmap to support horizontal scrolling.
+ *
+ * Not thread-safe: call it from the main thread only. Heavy work (decoding, [scaleToHeight]) can run
+ * elsewhere and be handed over with [setBitmaps].
  */
 class ScrollingWallpaperRenderer {
     private val paint = Paint().apply { isFilterBitmap = true }
@@ -32,6 +35,9 @@ class ScrollingWallpaperRenderer {
     private var ty = 0f
     private var viewWidth = 0f
     private var viewHeight = 0f
+
+    /** The surface height the cached bitmap is scaled to, or 0 before the surface is known. */
+    val viewportHeight: Float get() = viewHeight
     private var isFlipped = false
 
     private var notchSettings = NotchSettings()
@@ -55,20 +61,28 @@ class ScrollingWallpaperRenderer {
     }
 
     /**
-     * Sets a new bitmap to be used as the wallpaper.
-     * Handles recycling of the old bitmap and triggers a recalculation of dimensions.
+     * Replaces the wallpaper, taking ownership of both bitmaps and recycling the old ones.
      *
-     * @param bitmap The new wallpaper bitmap.
+     * @param original The decoded image.
+     * @param scaled [original] already passed through [scaleToHeight] for [scaledForHeight], or null.
+     *   If the surface height has changed since, it's rescaled here.
      */
-    fun prepareBitmap(
-        bitmap: Bitmap,
-        flipped: Boolean = false,
+    fun setBitmaps(
+        original: Bitmap,
+        scaled: Bitmap?,
+        scaledForHeight: Float,
+        flipped: Boolean,
     ) {
         recycle()
-        wallpaperBitmap = bitmap
+        wallpaperBitmap = original
         isFlipped = flipped
         recalculate()
-        prepareCachedBitmap()
+        if (scaled != null && scaledForHeight == viewHeight) {
+            cachedBitmap = scaled
+        } else {
+            if (scaled !== original) scaled?.recycle()
+            prepareCachedBitmap()
+        }
     }
 
     fun updateNotchSettings(settings: NotchSettings) {
@@ -175,21 +189,8 @@ class ScrollingWallpaperRenderer {
     private fun prepareCachedBitmap() {
         maybeRecycleCachedBitmap()
         val original = wallpaperBitmap ?: return
-        val matrix = Matrix()
-        matrix.postScale(finalScale, finalScale)
-        if (isFlipped) {
-            matrix.postScale(-1f, 1f, (original.width * finalScale) / 2f, (original.height * finalScale) / 2f)
-        }
-        cachedBitmap =
-            Bitmap.createBitmap(
-                original,
-                0,
-                0,
-                original.width,
-                original.height,
-                matrix,
-                true,
-            )
+        if (viewHeight <= 0) return
+        cachedBitmap = scaleToHeight(original, viewHeight, isFlipped)
     }
 
     /**
@@ -218,5 +219,25 @@ class ScrollingWallpaperRenderer {
         drawMatrix.reset()
         drawMatrix.postTranslate(tx, ty)
         return drawMatrix
+    }
+
+    companion object {
+        /**
+         * Scales [original] to [viewHeight], mirrored if [flipped]. Touches no renderer state, so it's
+         * safe off the main thread. May return [original] itself when no scaling or flip is needed.
+         */
+        fun scaleToHeight(
+            original: Bitmap,
+            viewHeight: Float,
+            flipped: Boolean,
+        ): Bitmap {
+            val scale = viewHeight / original.height
+            val matrix = Matrix()
+            matrix.postScale(scale, scale)
+            if (flipped) {
+                matrix.postScale(-1f, 1f, (original.width * scale) / 2f, (original.height * scale) / 2f)
+            }
+            return Bitmap.createBitmap(original, 0, 0, original.width, original.height, matrix, true)
+        }
     }
 }
