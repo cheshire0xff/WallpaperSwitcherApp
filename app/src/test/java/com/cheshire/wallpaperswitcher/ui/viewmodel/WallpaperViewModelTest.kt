@@ -3,6 +3,7 @@ package com.cheshire.wallpaperswitcher.ui.viewmodel
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
@@ -273,6 +274,31 @@ class WallpaperViewModelTest {
             viewModel.updateAllImagesSortOption(SortOption.TIME_ADDED_ASC)
             assertEquals(listOf("oldest.jpg", "middle.jpg", "newest.jpg"), viewModel.allImagesSorted.map { it.second })
             assertFalse(File(repository.baseDir, "image_cache.txt").exists())
+        }
+
+    @Test
+    fun `folderAccessLost is set when the folder permission is gone`() =
+        runTest {
+            repository.saveFolderUri(baseTestUri)
+            mockDirectoryLastModified(baseTestUri, 1000L)
+
+            viewModel = WallpaperViewModel(repository)
+            waitTasks()
+
+            assertTrue(viewModel.folderAccessLost)
+        }
+
+    @Test
+    fun `folderAccessLost is clear while the folder can be opened`() =
+        runTest {
+            repository.saveFolderUri(baseTestUri)
+            mockDirectoryLastModified(baseTestUri, 1000L)
+            context.contentResolver.takePersistableUriPermission(baseTestUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
+            viewModel = WallpaperViewModel(repository)
+            waitTasks()
+
+            assertFalse(viewModel.folderAccessLost)
         }
 
     private fun mockChildren(

@@ -192,6 +192,11 @@ class WallpaperRepository
             }
         }
 
+        /** True while the app still holds the read permission it took when the folder was picked. */
+        fun hasFolderAccess(uri: Uri): Boolean =
+            context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+
+        /** The folder's last-modified time, or null if the folder can't be opened. */
         suspend fun getDirectoryLastModified(uri: Uri): Long? =
             withContext(ioDispatcher) {
                 try {

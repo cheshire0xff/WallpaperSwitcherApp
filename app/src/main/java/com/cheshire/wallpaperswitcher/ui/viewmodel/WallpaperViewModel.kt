@@ -46,6 +46,10 @@ class WallpaperViewModel
             private set
         var isCaching by mutableStateOf(false)
             private set
+
+        /** The saved folder can't be opened (permission gone, or moved or renamed), so the list is empty. */
+        var folderAccessLost by mutableStateOf(false)
+            private set
         var currentWallpaperName by mutableStateOf<String?>(null)
             private set
         var currentWallpaperUri by mutableStateOf<Uri?>(null)
@@ -142,6 +146,7 @@ class WallpaperViewModel
 
         fun updateFolderUri(uri: Uri) {
             folderUri = uri
+            folderAccessLost = false
             viewModelScope.launch {
                 repository.saveFolderUri(uri)
                 refreshCache()
@@ -154,6 +159,7 @@ class WallpaperViewModel
                 isCaching = true
                 val cache = repository.loadCache()
                 val currentModified = repository.getDirectoryLastModified(uri)
+                folderAccessLost = !repository.hasFolderAccess(uri) || currentModified == null
 
                 val isCacheValid =
                     cache.folderUri != null &&

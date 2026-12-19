@@ -59,7 +59,7 @@ Found during the design review. Line numbers are as of commit `233668c`.
   and failures are only logged
   ([WallpaperRepository.kt:406](app/src/main/java/com/cheshire/wallpaperswitcher/data/WallpaperRepository.kt#L406)).
   Fix: show the toast after `setLockScreen` returns, and report failures.
-- [ ] **Losing folder access looks like an empty folder.** If the folder is moved or renamed and the saved
+- [x] **Losing folder access looks like an empty folder.** If the folder is moved or renamed and the saved
   access permission is lost, `refreshCache` logs the error and returns an empty list
   ([WallpaperRepository.kt:273](app/src/main/java/com/cheshire/wallpaperswitcher/data/WallpaperRepository.kt#L273)),
   and the grid just says "No matching wallpapers"

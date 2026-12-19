@@ -23,6 +23,7 @@ import com.cheshire.wallpaperswitcher.ui.components.CurrentWallpaperCard
 import com.cheshire.wallpaperswitcher.ui.components.EngineEnableCard
 import com.cheshire.wallpaperswitcher.ui.components.EngineStatusSection
 import com.cheshire.wallpaperswitcher.ui.components.EnlargedImageDialog
+import com.cheshire.wallpaperswitcher.ui.components.FolderAccessLostCard
 import com.cheshire.wallpaperswitcher.ui.viewmodel.WallpaperViewModel
 
 /**
@@ -80,6 +81,9 @@ fun DashboardScreen(
                 }
             }
             return
+        }
+        if (viewModel.folderAccessLost) {
+            FolderAccessLostCard(onSelectFolder = onSelectFolder)
         }
         if (isEngineEnabled) {
             CurrentWallpaperCard(

@@ -8,6 +8,7 @@ import android.service.wallpaper.WallpaperService
 import android.util.Log
 import android.view.Choreographer
 import android.view.SurfaceHolder
+import com.cheshire.wallpaperswitcher.data.SetImageRequest
 import com.cheshire.wallpaperswitcher.data.WallpaperRepository
 import com.cheshire.wallpaperswitcher.util.DLog
 import dagger.hilt.android.AndroidEntryPoint
@@ -17,8 +18,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -54,6 +58,10 @@ class ScrollingWallpaperService : WallpaperService() {
         // One scope per engine: the real wallpaper and the system picker's preview are separate engines.
         private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
+        // A load that failed, for example because folder access was lost. Becoming visible retries it.
+        private var failedRequest: SetImageRequest? = null
+        private val retries = MutableStateFlow(0)
+
         /**
          * Initializes the engine and starts following the current wallpaper and notch settings.
          */
@@ -68,11 +76,16 @@ class ScrollingWallpaperService : WallpaperService() {
 
             // The first value covers startup and later values cover changes. distinctUntilChanged
             // matters because DataStore emits on every edit, such as saving the library tab.
+            // Retries go through the same collectLatest, so a newer wallpaper still cancels them.
             engineScope.launch {
-                repository.getCurrentWallpaper().distinctUntilChanged().collectLatest { request ->
-                    DLog.i("WallpaperService", "Wallpaper changed (Preview: $isPreview): $request")
-                    request?.let { loadWallpaper(it.uri, it.isFlipped) }
-                }
+                combine(repository.getCurrentWallpaper().distinctUntilChanged(), retries) { request, _ -> request }
+                    .collectLatest { request ->
+                        DLog.i("WallpaperService", "Loading wallpaper (Preview: $isPreview): $request")
+                        failedRequest = null
+                        if (request != null && !loadWallpaper(request.uri, request.isFlipped)) {
+                            failedRequest = request
+                        }
+                    }
             }
             engineScope.launch {
                 repository.getNotchSettings().distinctUntilChanged().collect { settings ->
@@ -89,6 +102,7 @@ class ScrollingWallpaperService : WallpaperService() {
             super.onVisibilityChanged(visible)
             DLog.v("WallpaperService", "Visibility changed to $visible (Preview: $isPreview)")
             if (visible) {
+                if (failedRequest != null) retries.update { it + 1 }
                 scheduleDraw()
             } else {
                 isFramePending = false
@@ -161,11 +175,12 @@ class ScrollingWallpaperService : WallpaperService() {
         /**
          * Decodes and scales the image on IO, then hands both bitmaps to the renderer on Main.
          * [collectLatest] cancels a load that a newer wallpaper overtakes; its bitmaps are recycled here.
+         * Returns false if the image couldn't be opened or decoded.
          */
         private suspend fun loadWallpaper(
             uri: Uri,
             flipped: Boolean,
-        ) {
+        ): Boolean {
             val viewHeight = renderer.viewportHeight
             var original: Bitmap? = null
             var scaled: Bitmap? = null
@@ -178,16 +193,22 @@ class ScrollingWallpaperService : WallpaperService() {
                         scaled = ScrollingWallpaperRenderer.scaleToHeight(decoded, viewHeight, flipped)
                     }
                 }
-                val decoded = original ?: return
+                val decoded = original
+                if (decoded == null) {
+                    Log.e("WallpaperService", "Couldn't open or decode $uri")
+                    return false
+                }
                 renderer.setBitmaps(decoded, scaled, viewHeight, flipped)
                 // The renderer owns them now.
                 original = null
                 scaled = null
                 scheduleDraw()
+                return true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e("WallpaperService", "Load error", e)
+                return false
             } finally {
                 // Still set only if the load was cancelled or failed before the hand-over.
                 if (scaled !== original) scaled?.recycle()

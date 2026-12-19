@@ -71,6 +71,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -78,6 +79,7 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Precision
 import com.cheshire.wallpaperswitcher.ui.components.EnlargedImageDialog
+import com.cheshire.wallpaperswitcher.ui.components.FOLDER_ACCESS_LOST_TEXT
 import com.cheshire.wallpaperswitcher.ui.viewmodel.SortOption
 import com.cheshire.wallpaperswitcher.ui.viewmodel.WallpaperViewModel
 import com.cheshire.wallpaperswitcher.util.DLog
@@ -267,9 +269,11 @@ fun ImageGridScreen(
             if (filteredImages.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        "No matching wallpapers",
+                        if (viewModel.folderAccessLost) FOLDER_ACCESS_LOST_TEXT else "No matching wallpapers",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 32.dp),
                     )
                 }
             } else {

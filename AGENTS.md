@@ -47,6 +47,7 @@ The ViewModel calls `repository.updateCurrentWallpaper(...)`, which writes the U
 Each engine collects `repository.getCurrentWallpaper()` and `repository.getNotchSettings()` in its own
 `engineScope`, with `distinctUntilChanged`, so the first value loads the wallpaper at startup and later values
 apply changes. Anything that writes DataStore changes the wallpaper. There are no broadcasts.
+If a load fails (for example, folder access was lost), the engine retries it the next time it becomes visible.
 
 ## Decisions to keep
 
