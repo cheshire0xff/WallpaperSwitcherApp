@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -162,7 +162,8 @@ fun LibraryScreen(
     val searchBarState = rememberSearchBarState()
     val scrollBehavior = SearchBarDefaults.enterAlwaysSearchBarScrollBehavior()
     val scope = rememberCoroutineScope()
-    var selectedImage by remember { mutableStateOf<Wallpaper?>(null) }
+    // The list the viewer pages through, and where it opened.
+    var viewerPages by remember { mutableStateOf<Pair<List<Wallpaper>, Int>?>(null) }
 
     // A search left in the bar is cleared before Back leaves the Library. The open drop-down handles Back itself.
     BackHandler(enabled = query.isNotEmpty()) { queryState.clearText() }
@@ -201,8 +202,8 @@ fun LibraryScreen(
         ExpandedFullScreenSearchBar(state = searchBarState, inputField = inputField) {
             SearchResults(
                 images = searchedImages,
-                onImageClick = { image ->
-                    selectedImage = image
+                onImageClick = { index ->
+                    viewerPages = searchedImages to index
                     scope.launch { searchBarState.animateToCollapsed() }
                 },
             )
@@ -223,7 +224,7 @@ fun LibraryScreen(
                 emptyText = list.emptyText,
                 query = query,
                 sortOption = list.sortOption,
-                onImageClick = { selectedImage = it },
+                onImageClick = { images, index -> viewerPages = images to index },
                 showHideTrashOption = list.showHideTrashOption,
                 initialHideTrash = list.initialHideTrash,
                 header =
@@ -244,13 +245,14 @@ fun LibraryScreen(
         }
     }
 
-    selectedImage?.let { image ->
+    viewerPages?.let { (images, startIndex) ->
         WallpaperViewer(
             viewModel = viewModel,
-            wallpaper = image,
-            onDismiss = { selectedImage = null },
+            images = images,
+            startIndex = startIndex,
+            onDismiss = { viewerPages = null },
             onWallpaperSet = {
-                selectedImage = null
+                viewerPages = null
                 onBack()
             },
         )
@@ -293,7 +295,7 @@ private fun SearchInputField(
 @Composable
 private fun SearchResults(
     images: List<Wallpaper>,
-    onImageClick: (Wallpaper) -> Unit,
+    onImageClick: (Int) -> Unit,
 ) {
     val context = LocalContext.current
     LazyColumn(
@@ -301,9 +303,9 @@ private fun SearchResults(
         contentPadding = PaddingValues(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        items(images, key = { it.name }) { image ->
+        itemsIndexed(images, key = { _, image -> image.name }) { index, image ->
             ListItem(
-                onClick = { onImageClick(image) },
+                onClick = { onImageClick(index) },
                 leadingContent = {
                     AsyncImage(
                         model =

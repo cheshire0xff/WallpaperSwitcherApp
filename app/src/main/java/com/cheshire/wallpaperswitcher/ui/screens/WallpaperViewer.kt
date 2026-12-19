@@ -5,16 +5,21 @@ import com.cheshire.wallpaperswitcher.data.Wallpaper
 import com.cheshire.wallpaperswitcher.ui.components.EnlargedImageDialog
 import com.cheshire.wallpaperswitcher.ui.viewmodel.WallpaperViewModel
 
-/** The full-screen viewer for [wallpaper], wired to the ViewModel. [onWallpaperSet] runs after "Use as → Wallpaper". */
+/**
+ * The full-screen viewer for [images], starting at [startIndex], wired to the ViewModel. [onWallpaperSet] runs after
+ * "Use as → Wallpaper".
+ */
 @Composable
 fun WallpaperViewer(
     viewModel: WallpaperViewModel,
-    wallpaper: Wallpaper,
+    images: List<Wallpaper>,
+    startIndex: Int,
     onDismiss: () -> Unit,
     onWallpaperSet: () -> Unit,
 ) {
     EnlargedImageDialog(
-        wallpaper = wallpaper,
+        images = images,
+        startIndex = startIndex,
         favoriteNames = viewModel.favoriteNames,
         trashNames = viewModel.trashNames,
         notchSettings = viewModel.notchSettings,

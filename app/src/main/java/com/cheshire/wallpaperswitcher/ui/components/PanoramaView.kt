@@ -33,6 +33,9 @@ import kotlin.math.roundToInt
 /**
  * Shows the image at the full height it's given and lets a sideways drag scroll across it, starting centred, the way
  * the home screen shows the live wallpaper. Until [aspect] is known it shows a centred crop.
+ *
+ * With [onTap], a sideways drag on an image too narrow to pan is still taken, so it isn't mistaken for a tap. Pass
+ * [takeSwipes] false inside a pager, which takes that drag itself.
  */
 @Composable
 fun PanoramaView(
@@ -41,6 +44,7 @@ fun PanoramaView(
     isFlipped: Boolean,
     modifier: Modifier = Modifier,
     onTap: (() -> Unit)? = null,
+    takeSwipes: Boolean = true,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -51,9 +55,9 @@ fun PanoramaView(
         val heightPx = constraints.maxHeight
         val widthPx = constraints.maxWidth
         if (aspect == null || heightPx * aspect <= widthPx) {
-            // Nothing to pan. A sideways drag is still taken, so it isn't mistaken for a tap.
+            // Nothing to pan.
             val dragModifier =
-                if (onTap != null) Modifier.draggable(rememberDraggableState {}, Orientation.Horizontal) else Modifier
+                if (onTap != null && takeSwipes) Modifier.draggable(rememberDraggableState {}, Orientation.Horizontal) else Modifier
             AsyncImage(
                 model = uri,
                 contentDescription = null,

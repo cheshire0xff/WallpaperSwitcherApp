@@ -32,7 +32,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
 import androidx.compose.foundation.lazy.grid.LazyGridLayoutInfo
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -103,7 +103,8 @@ fun ImageGridScreen(
     emptyText: String,
     query: String,
     sortOption: SortOption?,
-    onImageClick: (Wallpaper) -> Unit,
+    // The list as shown, and the position in it.
+    onImageClick: (List<Wallpaper>, Int) -> Unit,
     showHideTrashOption: Boolean = true,
     initialHideTrash: Boolean = true,
     // Shown in place of the Hide Trash chip, left of the image count.
@@ -187,7 +188,7 @@ fun ImageGridScreen(
                         favoriteNames = viewModel.favoriteNames,
                         trashNames = viewModel.trashNames,
                         currentName = viewModel.currentWallpaperName,
-                        onImageClick = onImageClick,
+                        onImageClick = { index -> onImageClick(shownImages, index) },
                     )
 
                     VerticalGridScrollbar(
@@ -279,7 +280,7 @@ private fun WallpaperGrid(
     favoriteNames: Set<String>,
     trashNames: Set<String>,
     currentName: String?,
-    onImageClick: (Wallpaper) -> Unit,
+    onImageClick: (Int) -> Unit,
 ) {
     val context = LocalContext.current
 
@@ -291,11 +292,11 @@ private fun WallpaperGrid(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        items(
+        itemsIndexed(
             items = images,
-            key = { it.name },
-            contentType = { "wallpaper_item" },
-        ) { image ->
+            key = { _, image -> image.name },
+            contentType = { _, _ -> "wallpaper_item" },
+        ) { index, image ->
             val request =
                 remember(image.uri) {
                     ImageRequest
@@ -318,7 +319,7 @@ private fun WallpaperGrid(
                 modifier =
                     Modifier
                         .aspectRatio(0.6f)
-                        .clickable { onImageClick(image) },
+                        .clickable { onImageClick(index) },
             ) {
                 AsyncImage(
                     model = request,

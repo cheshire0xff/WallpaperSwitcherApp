@@ -51,7 +51,8 @@ fun DashboardScreen(
         if (uri != null && name != null) {
             WallpaperViewer(
                 viewModel = viewModel,
-                wallpaper = Wallpaper(uri, name),
+                images = listOf(Wallpaper(uri, name)),
+                startIndex = 0,
                 onDismiss = { showEnlarged = false },
                 onWallpaperSet = { showEnlarged = false },
             )
