@@ -103,9 +103,13 @@ class WallpaperRepositoryTest {
         runTest {
             val uri = Uri.parse("content://media/external/images/media/1")
             val name = "wallpaper.jpg"
-            repository.updateCurrentWallpaper(uri, name)
-            assertEquals(uri, repository.getCurrentWallpaperUri().first())
-            assertEquals(name, repository.getCurrentWallpaperName().first())
+            assertNull(repository.getCurrentWallpaperState().first())
+
+            repository.updateCurrentWallpaper(uri, name, isFlipped = true)
+            assertEquals(
+                CurrentWallpaper(Wallpaper(uri, name), isFlipped = true),
+                repository.getCurrentWallpaperState().first(),
+            )
         }
 
     @Test

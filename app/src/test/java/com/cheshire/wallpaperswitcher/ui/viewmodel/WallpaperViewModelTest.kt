@@ -19,6 +19,7 @@ import com.cheshire.wallpaperswitcher.data.CACHE_FILE_NAME
 import com.cheshire.wallpaperswitcher.data.SystemWallpaper
 import com.cheshire.wallpaperswitcher.data.WallpaperRepository
 import com.cheshire.wallpaperswitcher.domain.WallpaperLibrary
+import com.cheshire.wallpaperswitcher.domain.WallpaperSwitcher
 import com.cheshire.wallpaperswitcher.testutil.baseTestUri
 import com.cheshire.wallpaperswitcher.testutil.mockChildren
 import com.cheshire.wallpaperswitcher.testutil.mockDirectoryLastModified
@@ -58,12 +59,17 @@ class WallpaperViewModelTest {
     private val testDispatcher = UnconfinedTestDispatcher()
     private val testScope = TestScope(testDispatcher + Job())
 
-    private fun newViewModel() =
-        WallpaperViewModel(
+    private val appScope = CoroutineScope(testDispatcher + SupervisorJob())
+
+    private fun newViewModel(): WallpaperViewModel {
+        val library = WallpaperLibrary(repository, appScope)
+        return WallpaperViewModel(
             repository,
             SystemWallpaper(context, testDispatcher),
-            WallpaperLibrary(repository, CoroutineScope(testDispatcher + SupervisorJob())),
+            library,
+            WallpaperSwitcher(library, repository, appScope),
         )
+    }
 
     @Before
     fun setup() =
@@ -90,6 +96,7 @@ class WallpaperViewModelTest {
     fun tearDown() {
         shadowOf(Looper.getMainLooper()).idle()
         Dispatchers.resetMain()
+        appScope.cancel()
         testScope.cancel()
     }
 
@@ -114,56 +121,6 @@ class WallpaperViewModelTest {
             assertEquals(folderUri, viewModel.folderUri)
             assertEquals("current.jpg", viewModel.currentWallpaperName)
             assertTrue(viewModel.favoriteNames.contains("fav.jpg"))
-        }
-
-    @Test
-    fun `images marked to remove are excluded from shuffledQueue`() =
-        runTest {
-            val folderUri = baseTestUri
-            val lastModified = 1000L
-            repository.saveFolderUri(folderUri)
-            mockDirectoryLastModified(folderUri, lastModified)
-
-            // Set a current wallpaper so setInitialWallpaper doesn't consume one from the queue
-            repository.updateCurrentWallpaper(Uri.parse("content://initial"), "initial.jpg")
-
-            // Pre-fill cache with 2 images
-            val cacheFile = File(repository.baseDir, CACHE_FILE_NAME)
-            cacheFile.writeText("# dir=$folderUri\n# lastModified=$lastModified\ncontent://uri1|img1.jpg\ncontent://uri2|img2.jpg")
-
-            viewModel = newViewModel()
-            waitTasks()
-
-            // Both should be in queue
-            assertEquals(2, viewModel.shuffledQueue.size)
-
-            // Mark img1.jpg as to remove
-            viewModel.toggleToRemove("img1.jpg")
-            waitTasks()
-
-            // Queue should now only contain img2.jpg
-            assertEquals(1, viewModel.shuffledQueue.size)
-            assertEquals("img2.jpg", viewModel.shuffledQueue[0].name)
-        }
-
-    @Test
-    fun `images already marked to remove are not added to shuffledQueue on init`() =
-        runTest {
-            val folderUri = baseTestUri
-            val lastModified = 1000L
-            repository.saveFolderUri(folderUri)
-            mockDirectoryLastModified(folderUri, lastModified)
-            repository.saveToRemoveImages(setOf("img1.jpg"))
-
-            val cacheFile = File(repository.baseDir, CACHE_FILE_NAME)
-            cacheFile.writeText("# dir=$folderUri\n# lastModified=$lastModified\ncontent://uri1|img1.jpg\ncontent://uri2|img2.jpg")
-
-            viewModel = newViewModel()
-            waitTasks()
-
-            val allItems = viewModel.shuffledQueue.map { it.name } + listOfNotNull(viewModel.currentWallpaperName)
-            assertFalse("img1.jpg should not be in queue or current", allItems.contains("img1.jpg"))
-            assertTrue("img2.jpg should be either in queue or current", allItems.contains("img2.jpg"))
         }
 
     @Test

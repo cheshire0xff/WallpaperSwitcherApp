@@ -14,3 +14,9 @@ data class ImageInfo(
     val width: Int? = null,
     val height: Int? = null,
 )
+
+/** The wallpaper the engine shows, and whether it's mirrored. */
+data class CurrentWallpaper(
+    val wallpaper: Wallpaper,
+    val isFlipped: Boolean,
+)

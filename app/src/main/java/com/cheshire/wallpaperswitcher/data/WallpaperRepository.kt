@@ -102,13 +102,17 @@ class WallpaperRepository
 
         suspend fun getToRemoveImages(): Set<String> = readSetFromFile(TO_REMOVE_FILE)
 
-        fun getCurrentWallpaperName(): Flow<String?> =
+        /** The current wallpaper with its name and flip, from one DataStore snapshot. Null until one is chosen. */
+        fun getCurrentWallpaperState(): Flow<CurrentWallpaper?> =
             dataStore.data
-                .map { preferences -> preferences[PreferenceKeys.CURRENT_WALLPAPER_NAME] }
-
-        fun getCurrentWallpaperUri(): Flow<Uri?> =
-            dataStore.data
-                .map { preferences -> preferences[PreferenceKeys.CURRENT_WALLPAPER_URI]?.toUri() }
+                .map { preferences ->
+                    preferences[PreferenceKeys.CURRENT_WALLPAPER_URI]?.toUri()?.let { uri ->
+                        CurrentWallpaper(
+                            wallpaper = Wallpaper(uri, preferences[PreferenceKeys.CURRENT_WALLPAPER_NAME] ?: ""),
+                            isFlipped = preferences[PreferenceKeys.CURRENT_WALLPAPER_FLIPPED] ?: false,
+                        )
+                    }
+                }
 
         /**
          * The current wallpaper and its flip, read from one DataStore snapshot so the two always match.
@@ -124,10 +128,6 @@ class WallpaperRepository
                         )
                     }
                 }
-
-        fun isCurrentWallpaperFlipped(): Flow<Boolean> =
-            dataStore.data
-                .map { preferences -> preferences[PreferenceKeys.CURRENT_WALLPAPER_FLIPPED] ?: false }
 
         fun getLibraryTabIndex(): Flow<Int> =
             dataStore.data

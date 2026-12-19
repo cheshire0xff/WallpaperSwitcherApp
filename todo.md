@@ -151,7 +151,7 @@ screen open, so a schedule, a Quick Settings tile or the engine could use it lat
 - [x] **The ViewModel owns the image list and the lists of names.** It reads them once at startup and keeps its own
   copies ([WallpaperViewModel.kt:156](app/src/main/java/com/cheshire/wallpaperswitcher/ui/viewmodel/WallpaperViewModel.kt#L156)),
   so nothing outside the app's screen can use them, and a change made elsewhere wouldn't show up.
-- [ ] **The ViewModel owns the queue and switching**
+- [x] **The ViewModel owns the queue and switching**
   ([WallpaperViewModel.kt:121](app/src/main/java/com/cheshire/wallpaperswitcher/ui/viewmodel/WallpaperViewModel.kt#L121),
   [:205](app/src/main/java/com/cheshire/wallpaperswitcher/ui/viewmodel/WallpaperViewModel.kt#L205)).
   They exist only while the app's screen is open. Their coroutines are cancelled when it closes, so a Next tapped just

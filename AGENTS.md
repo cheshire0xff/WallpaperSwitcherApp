@@ -17,8 +17,8 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml), JDK 21) runs:
 - Run `./gradlew spotlessApply` before committing. Formatting is ktlint via Spotless, and
   [.editorconfig](.editorconfig) exempts `@Composable` functions from the function naming rule.
 - Run one test class: `./gradlew testDebugUnitTest --tests '*WallpaperRepositoryTest'`.
-- Unit tests are Robolectric tests in [app/src/test](app/src/test). `WallpaperViewModelTest` fakes the folder
-  with a `TestContentProvider` that returns mock cursors. `app/src/androidTest` is empty.
+- Unit tests are Robolectric tests in [app/src/test](app/src/test). They fake the folder with
+  `testutil/TestFolder.kt`, a `TestContentProvider` that returns mock cursors. `app/src/androidTest` is empty.
 - The live wallpaper engine has no tests. Check engine changes on a device.
 
 ## Stack
@@ -33,8 +33,13 @@ All code is under `app/src/main/java/com/cheshire/wallpaperswitcher/`.
 
 | Path | What it is |
 | --- | --- |
-| `data/WallpaperRepository.kt` | `@Singleton`. DataStore for settings and the current wallpaper, plain text files in `baseDir` for history, favourites, "To Remove" and the folder listing cache. SAF folder queries. Lock screen setting. |
-| `ui/viewmodel/WallpaperViewModel.kt` | The single `@HiltViewModel`. Compose state (`mutableStateOf` with `private set`, `derivedStateOf` for sorted lists) and the shuffle queue (`WallpaperPlaylist`). |
+| `data/Wallpaper.kt` | `Wallpaper(uri, name)`, `ImageInfo` (file and pixel size) and `CurrentWallpaper` (a wallpaper and its flip). |
+| `data/WallpaperRepository.kt` | `@Singleton`. Storage only: DataStore for settings and the current wallpaper, plain text files in `baseDir` for history, favourites, "To Remove" and the folder listing cache. SAF folder queries, image info. |
+| `data/SystemWallpaper.kt` | `@Singleton`. The `WallpaperManager` calls: is our engine on, does it cover the lock screen, set the lock screen, the live wallpaper picker's intent. |
+| `domain/WallpaperLibrary.kt` | `@Singleton`. Owns the folder, its images and the lists of names (seen, favorites, to remove) as `StateFlow`s. Each list changes under its own `Mutex`. |
+| `domain/WallpaperSwitcher.kt` | `@Singleton`. Owns the shuffle queue (`WallpaperPlaylist`) and switching: Next, showing a chosen image, a new round. One switch at a time, under a `Mutex`. |
+| `di/AppModule.kt` | Hilt bindings, and `@ApplicationScope`: a scope for work that must finish even if its screen closes. |
+| `ui/viewmodel/WallpaperViewModel.kt` | The single `@HiltViewModel`. Compose copies of the library's and switcher's state (`mutableStateOf` with `private set`), sorted lists (`derivedStateOf`), and screen state: sort options, the library tab, the notch settings, the system status. Actions go to the library and switcher. |
 | `ui/MainAppShell.kt` | Navigation: a `Screen` enum and a `when`. No navigation library. |
 | `ui/screens/`, `ui/components/` | Compose screens and pieces. Most take the whole `WallpaperViewModel`. |
 | `service/ScrollingWallpaperService.kt` | The `WallpaperService`. One `ScrollingEngine` per surface (the real wallpaper and the system picker's preview are separate engines), drawn with `Choreographer`. |
@@ -44,7 +49,7 @@ All code is under `app/src/main/java/com/cheshire/wallpaperswitcher/`.
 
 ### How a wallpaper change reaches the engine
 
-The ViewModel calls `repository.updateCurrentWallpaper(...)`, which writes the URI, name and flip to DataStore.
+`WallpaperSwitcher` calls `repository.updateCurrentWallpaper(...)`, which writes the URI, name and flip to DataStore.
 Each engine collects `repository.getCurrentWallpaper()` and `repository.getNotchSettings()` in its own
 `engineScope`, with `distinctUntilChanged`, so the first value loads the wallpaper at startup and later values
 apply changes. Anything that writes DataStore changes the wallpaper. There are no broadcasts.
@@ -54,8 +59,9 @@ If a load fails (for example, folder access was lost), the engine retries it the
 
 These look like things to fix, but they're deliberate:
 
-- **The playlist lives in the ViewModel.** The owner only switches wallpapers from inside the app. Don't move it to
-  a singleton, and don't add background rotation, a Quick Settings tile or shortcuts unless asked.
+- **Switching lives in `WallpaperSwitcher`, not in a screen,** so a background trigger can use it later. The owner
+  switches wallpapers by hand inside the app today: don't add triggers (a schedule, a Quick Settings tile,
+  shortcuts) unless asked.
 - **The renderer keeps a pre-scaled copy of the bitmap.** That's a performance fix (commit `27f39c8`), so frames
   only translate. Don't go back to scaling per frame.
 - **The dashboard is about the current image.** It should take most of the screen. Don't add rows or cards that
