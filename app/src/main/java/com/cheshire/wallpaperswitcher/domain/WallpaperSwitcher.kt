@@ -50,32 +50,55 @@ class WallpaperSwitcher
                 .distinctUntilChanged()
                 .stateIn(scope, SharingStarted.Eagerly, null)
 
+        // The library's lists the playlist was last built from.
+        private var syncedImages: List<Wallpaper> = emptyList()
+        private var syncedToRemove: Set<String> = emptySet()
+
         init {
             // Keep the queue in step with the library.
             scope.launch {
-                library.images.collect { images ->
+                library.images.collect {
                     mutex.withLock {
-                        playlist.updateData(images, library.seen.value, library.toRemove.value)
-                        publishQueue()
+                        syncLocked()
                         // A folder was just chosen and nothing is shown yet: start with its first image.
-                        if (images.isNotEmpty() && repository.getCurrentWallpaperState().first() == null) {
+                        if (syncedImages.isNotEmpty() && repository.getCurrentWallpaperState().first() == null) {
                             playlist.getNext()?.let { showLocked(it, flipped = false) }
                         }
                     }
                 }
             }
             scope.launch {
-                library.toRemove.collect { toRemove ->
-                    mutex.withLock {
-                        playlist.updateToRemoveNames(toRemove)
-                        publishQueue()
-                    }
-                }
+                library.toRemove.collect { mutex.withLock { syncLocked() } }
             }
         }
 
+        /**
+         * Brings the playlist up to date with the library. The collectors above run a moment after a change, so
+         * each switch calls this first too: Next must never find an empty playlist (and start a new round) or an
+         * old folder's images because a collector hasn't run yet.
+         */
+        private fun syncLocked() {
+            val images = library.images.value
+            val toRemove = library.toRemove.value
+            when {
+                images != syncedImages -> playlist.updateData(images, library.seen.value, toRemove)
+                toRemove != syncedToRemove -> playlist.updateToRemoveNames(toRemove)
+                else -> return
+            }
+            syncedImages = images
+            syncedToRemove = toRemove
+            publishQueue()
+        }
+
         /** Runs [block] in the app's scope, one switch at a time, so it finishes even if its caller goes away. */
-        private suspend fun <T> switching(block: suspend () -> T): T = scope.async { mutex.withLock { block() } }.await()
+        private suspend fun <T> switching(block: suspend () -> T): T =
+            scope
+                .async {
+                    mutex.withLock {
+                        syncLocked()
+                        block()
+                    }
+                }.await()
 
         /**
          * Shows the next image from the queue. When the round is over, starts a new one first.
@@ -83,7 +106,7 @@ class WallpaperSwitcher
          */
         suspend fun next(): Wallpaper? =
             switching {
-                if (library.images.value.isEmpty()) return@switching null
+                if (syncedImages.isEmpty()) return@switching null
                 val wallpaper =
                     playlist.getNext() ?: run {
                         // The empty history is saved before the next image is added to it, so it can't

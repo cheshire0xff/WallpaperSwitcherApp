@@ -61,7 +61,10 @@ class WallpaperLibrary
         /** Runs [block] in the app's scope, so it finishes even if the caller, such as a screen, goes away. */
         private suspend fun <T> inAppScope(block: suspend () -> T): T = scope.async { block() }.await()
 
-        /** Reads the saved folder and lists, then the folder's images. Only the first call does anything. */
+        /**
+         * Reads the saved folder and lists the first time, then lists the folder's images. Each call lists them
+         * again, so reopening the app finds images added since, or notices the folder was lost.
+         */
         suspend fun load() =
             inAppScope {
                 loadMutex.withLock {
@@ -70,9 +73,9 @@ class WallpaperLibrary
                     _seen.value = repository.getSeenImages()
                     _favorites.value = repository.getFavoriteImages()
                     _toRemove.value = repository.getToRemoveImages()
-                    scanMutex.withLock { scan() }
                     loaded = true
                 }
+                scanMutex.withLock { scan() }
             }
 
         /** Lists the folder's images again, or reuses the saved list if the folder hasn't changed since. */

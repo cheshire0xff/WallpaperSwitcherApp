@@ -106,14 +106,21 @@ class WallpaperLibraryTest {
         }
 
     @Test
-    fun `load only reads once`() =
+    fun `load reads the lists once, and lists the folder each time`() =
         runTest {
+            repository.saveFolderUri(baseTestUri)
+            mockDirectoryLastModified(baseTestUri, 1000L)
+            writeCache(baseTestUri, 1000L, "a.jpg")
             library.load()
             repository.saveFavorites(setOf("later.jpg"))
+            // An image was added to the folder, so its date changed.
+            mockDirectoryLastModified(baseTestUri, 2000L)
+            mockChildren(baseTestUri, listOf("a.jpg" to 1000L, "added.jpg" to 2000L))
 
             library.load()
 
             assertTrue(library.favorites.value.isEmpty())
+            assertEquals(listOf("a.jpg", "added.jpg"), library.images.value.map { it.name })
         }
 
     @Test
