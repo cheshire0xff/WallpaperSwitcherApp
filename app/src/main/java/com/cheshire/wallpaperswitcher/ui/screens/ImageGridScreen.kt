@@ -90,7 +90,7 @@ import com.cheshire.wallpaperswitcher.ui.viewmodel.SortOption
 import com.cheshire.wallpaperswitcher.ui.viewmodel.WallpaperViewModel
 import com.cheshire.wallpaperswitcher.util.DLog
 import kotlinx.coroutines.launch
-import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /**
  * A grid of images, for one of the Library's lists. Built for big folders (10k+ images).
@@ -464,18 +464,18 @@ private fun VerticalGridScrollbarThumb(
     }
 }
 
-private data class ScrollPosition(
+internal data class ScrollPosition(
     val ratio: Float,
     val px: Int,
 )
 
-private data class GridPosition(
+internal data class GridPosition(
     val itemIndex: Int,
     val itemOffset: Int,
     val gridPositionPx: Int,
 )
 
-private data class LayoutDetails(
+internal data class LayoutDetails(
     val columns: Int,
     val rows: Int,
     val itemHeightPx: Int,
@@ -491,22 +491,14 @@ private data class LayoutDetails(
     }
 
     fun calcPositionInGrid(ratio: Float): GridPosition {
-        val targetScrollPx = ratio * maxScrollPositionPx
-
-        val targetRowFloat = targetScrollPx / itemHeightPx
-        val targetRow = floor(targetRowFloat).toInt()
-        val targetItemFloat = targetRowFloat * columns
-        val targetItem =
-            targetItemFloat.toInt().coerceIn(0, totalItems)
-        val targetOffsetRatio = targetRowFloat - targetRow
-        val targetOffsetFloat =
-            targetOffsetRatio * itemHeightPx
-        val targetOffset = targetOffsetFloat.toInt()
+        // In whole pixels, so the bottom of the track is exactly the end of the grid.
+        val targetScrollPx = (ratio * maxScrollPositionPx).roundToInt()
+        val targetRow = targetScrollPx / itemHeightPx
 
         return GridPosition(
-            itemIndex = targetItem,
-            itemOffset = targetOffset,
-            gridPositionPx = targetScrollPx.toInt(),
+            itemIndex = (targetRow * columns).coerceIn(0, totalItems),
+            itemOffset = targetScrollPx % itemHeightPx,
+            gridPositionPx = targetScrollPx,
         )
     }
 
@@ -519,7 +511,7 @@ private data class LayoutDetails(
 
 // To properly work requires at least two rows ot items.
 // Returns null otherwise.
-private fun calculateLayoutDetails(layoutInfo: LazyGridLayoutInfo): LayoutDetails? {
+internal fun calculateLayoutDetails(layoutInfo: LazyGridLayoutInfo): LayoutDetails? {
     val visibleItems = layoutInfo.visibleItemsInfo
     // No items case.
     if (visibleItems.isEmpty()) {
@@ -547,12 +539,15 @@ private fun calculateLayoutDetails(layoutInfo: LazyGridLayoutInfo): LayoutDetail
         return null
     }
     val totalItems = layoutInfo.totalItemsCount
-    val maxRows = totalItems / columns
-    // True height with padding.
-    val itemHeight = firstItem.size.height + layoutInfo.afterContentPadding
-    val viewPortEndOffset = layoutInfo.viewportEndOffset
-    // We can only scroll to grid size subtracted by what we can see.
-    val maxScrollPositionPx = maxRows * itemHeight - viewPortEndOffset
+    // A part-filled last row counts too.
+    val maxRows = (totalItems + columns - 1) / columns
+    // A row's height with the gap under it.
+    val spacing = layoutInfo.mainAxisItemSpacing
+    val itemHeight = firstItem.size.height + spacing
+    // The rows with the gaps between them and the padding around them, less what the screen shows.
+    val contentHeight =
+        layoutInfo.beforeContentPadding + maxRows * itemHeight - spacing + layoutInfo.afterContentPadding
+    val maxScrollPositionPx = contentHeight - layoutInfo.viewportSize.height
     return LayoutDetails(
         columns = columns,
         rows = maxRows,
