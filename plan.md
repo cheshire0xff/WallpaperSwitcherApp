@@ -20,6 +20,7 @@ a phone, because the emulator's launcher has one page.
 | --- | --- | --- |
 | 4. Architecture | 12–15 | Nothing on screen. Switching no longer needs the app's screen open. |
 | 5. Redesign | 16–23 | Panoramas shown the way the home screen shows them, fewer steps, newer Material look. |
+| 6. UI tests | 24 | Nothing on screen. CI catches regressions in the screens that the emulator checks found. |
 
 Phase 5's decisions are made (see "Decisions" there), from a prototype on the `prototype/redesign` branch.
 
@@ -287,6 +288,27 @@ Fixes: "Three of the five notch colours look the same".
 - Offer black, a dark grey that's visibly lighter, and the accent colour, instead of the five swatches.
 - Optional, as a separate commit: "Match the wallpaper". The engine samples the top rows of the current image, so the
   bar blends into it. That's an engine change, and it needs a check on the phone.
+
+---
+
+## Phase 6: UI tests
+
+The emulator checks in phase 5 found bugs that a test could have caught. These tests run in `testDebugUnitTest` on
+Robolectric, so CI runs them with no emulator.
+
+### 24. Compose tests for the viewer, the Library and the dashboard
+
+- Add `ui-test-junit4` to the unit tests, and a test helper that builds a real ViewModel on the fake folder, shared
+  with `WallpaperViewModelTest`.
+- Viewer: opens on the image it was given, a swipe turns the page, a wide image pans before it turns, the flip
+  stays with its page, Trash and "Use as" act on the page shown, and a drag only pans while zoomed in.
+- `PanoramaView`: a swipe on a narrow image isn't a tap.
+- Library: each list's empty text, the Queue tab keeps History after the screen is recreated, badges, and the count.
+- Dashboard: with the engine off, Next is greyed out and the card offers to enable it.
+
+Not covered, and still checked by hand: the engine, the system pickers, scrolling speed, and anything that depends
+on window insets (Robolectric has none). Screenshot tests (Roborazzi) would add layout checks, but without insets
+they wouldn't have caught the tabs under the status bar, so they're left out for now.
 
 ---
 

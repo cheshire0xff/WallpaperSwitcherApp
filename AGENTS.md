@@ -19,6 +19,10 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml), JDK 21) runs:
 - Run one test class: `./gradlew testDebugUnitTest --tests '*WallpaperRepositoryTest'`.
 - Unit tests are Robolectric tests in [app/src/test](app/src/test). They fake the folder with
   `testutil/TestFolder.kt`, a `TestContentProvider` that returns mock cursors. `app/src/androidTest` is empty.
+- The screens have Compose tests there too (`ui/components/*Test.kt`, `ui/screens/*Test.kt`), with the `v2`
+  compose rules. `testutil/ViewModelFixture.kt` builds a real ViewModel on the fake folder; pass
+  `replaceMain = false` in Compose tests, so Coil's main-thread work stays on the main thread. Window insets are
+  zero under Robolectric, so layout around the system bars still needs the emulator.
 - The live wallpaper engine has no tests. Check engine changes on a device.
 
 ## Stack
