@@ -173,7 +173,7 @@ fun NavigationHost(
                 viewModel = viewModel,
                 onBack = { onNavigate(Screen.Dashboard) },
                 showSort = false,
-                showHideToRemoveOption = false,
+                showHideTrashOption = false,
             )
         }
 
@@ -191,7 +191,7 @@ fun NavigationHost(
                 onBack = { onNavigate(Screen.Dashboard) },
                 currentSortOption = viewModel.historySortOption,
                 onSortOptionChange = viewModel::updateHistorySortOption,
-                initialHideToRemove = false,
+                initialHideTrash = false,
             )
         }
 
@@ -199,7 +199,7 @@ fun NavigationHost(
             SettingsScreen(
                 viewModel = viewModel,
                 onSelectFolder = onSelectFolder,
-                onRestartEngine = onOpenLivePicker,
+                onOpenLivePicker = onOpenLivePicker,
                 onOpenNotchSettings = { onNavigate(Screen.Notch) },
                 onBack = { onNavigate(Screen.Dashboard) },
             )

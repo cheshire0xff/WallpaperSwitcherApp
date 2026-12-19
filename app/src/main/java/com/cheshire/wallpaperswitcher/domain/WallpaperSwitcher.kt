@@ -52,7 +52,7 @@ class WallpaperSwitcher
 
         // The library's lists the playlist was last built from.
         private var syncedImages: List<Wallpaper> = emptyList()
-        private var syncedToRemove: Set<String> = emptySet()
+        private var syncedTrash: Set<String> = emptySet()
 
         init {
             // Keep the queue in step with the library.
@@ -68,7 +68,7 @@ class WallpaperSwitcher
                 }
             }
             scope.launch {
-                library.toRemove.collect { mutex.withLock { syncLocked() } }
+                library.trash.collect { mutex.withLock { syncLocked() } }
             }
         }
 
@@ -79,14 +79,14 @@ class WallpaperSwitcher
          */
         private fun syncLocked() {
             val images = library.images.value
-            val toRemove = library.toRemove.value
+            val trash = library.trash.value
             when {
-                images != syncedImages -> playlist.updateData(images, library.seen.value, toRemove)
-                toRemove != syncedToRemove -> playlist.updateToRemoveNames(toRemove)
+                images != syncedImages -> playlist.updateData(images, library.seen.value, trash)
+                trash != syncedTrash -> playlist.updateTrashNames(trash)
                 else -> return
             }
             syncedImages = images
-            syncedToRemove = toRemove
+            syncedTrash = trash
             publishQueue()
         }
 

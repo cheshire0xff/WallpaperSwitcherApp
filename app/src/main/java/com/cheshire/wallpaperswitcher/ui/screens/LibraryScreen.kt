@@ -31,7 +31,7 @@ fun LibraryScreen(
     // Unlike selectedTabIndex, changing this value does NOT trigger recomposition.
     // Ensures that callbacks always see the most recent tab, even if the user switched tabs rapidly.
     val currentTabIndex by rememberUpdatedState(selectedTabIndex)
-    val tabs = listOf("All Images", "Favorites", "To Remove")
+    val tabs = listOf("All Images", "Favorites", "Trash")
 
     DisposableEffect(Unit) {
         onDispose {
@@ -58,7 +58,7 @@ fun LibraryScreen(
                     onBack = onBack,
                     currentSortOption = viewModel.allImagesSortOption,
                     onSortOptionChange = { viewModel.updateAllImagesSortOption(it) },
-                    initialHideToRemove = true,
+                    initialHideTrash = true,
                 )
             }
 
@@ -69,19 +69,19 @@ fun LibraryScreen(
                     onBack = onBack,
                     currentSortOption = viewModel.favoritesSortOption,
                     onSortOptionChange = { viewModel.updateFavoritesSortOption(it) },
-                    initialHideToRemove = true,
+                    initialHideTrash = true,
                 )
             }
 
             2 -> {
                 ImageGridScreen(
-                    images = viewModel.toRemoveImages,
+                    images = viewModel.trashImages,
                     viewModel = viewModel,
                     onBack = onBack,
-                    currentSortOption = viewModel.toRemoveSortOption,
-                    onSortOptionChange = { viewModel.updateToRemoveSortOption(it) },
-                    showHideToRemoveOption = false,
-                    initialHideToRemove = false,
+                    currentSortOption = viewModel.trashSortOption,
+                    onSortOptionChange = { viewModel.updateTrashSortOption(it) },
+                    showHideTrashOption = false,
+                    initialHideTrash = false,
                 )
             }
         }

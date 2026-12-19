@@ -103,7 +103,7 @@ Found during the design review. Line numbers are as of commit `233668c`.
 
 ## Cleanups
 
-- [ ] **Pick one name for "To Remove".** Decided: "Trash" (plan.md, phase 5). The same list currently has four names:
+- [x] **Pick one name for "To Remove".** Decided: "Trash" (plan.md, phase 5). The same list currently has four names:
   - "To Remove": the Library tab ([LibraryScreen.kt:34](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/LibraryScreen.kt#L34))
     and the dashboard card's icon ([CurrentWallpaperCard.kt:122](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/CurrentWallpaperCard.kt#L122))
   - "Trash": the full-screen viewer ([EnlargedImageDialog.kt:287](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/EnlargedImageDialog.kt#L287))
@@ -182,12 +182,12 @@ wider images the way the home screen will, and take fewer steps.
 - [ ] **Every empty list says "No matching wallpapers"**
   ([ImageGridScreen.kt:272](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/ImageGridScreen.kt#L272)).
   An empty queue means the next tap starts a new round. Empty Favorites means you haven't added any.
-- [ ] **Settings shows the folder as a content:// URI**
+- [x] **Settings shows the folder as a content:// URI**
   ([SettingsScreen.kt:68](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/SettingsScreen.kt#L68)),
   and six rows of counts worded "5 available (5 total seen)"
   ([SettingsScreen.kt:88](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/SettingsScreen.kt#L88)).
   "Reset Seen History" and "Restart Engine" are named after what the code does, not what you get.
-- [ ] **Two spellings of favorites:** "Favorites" in the Library tab, "Favourites" in Settings
+- [x] **Two spellings of favorites:** "Favorites" in the Library tab, "Favourites" in Settings
   ([SettingsScreen.kt:103](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/SettingsScreen.kt#L103)).
 - [ ] **The dashboard image is a fixed 0.7 ratio with buttons on it**
   ([CurrentWallpaperCard.kt:58](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/CurrentWallpaperCard.kt#L58)),
@@ -200,4 +200,4 @@ wider images the way the home screen will, and take fewer steps.
   ([NotchSettingsScreen.kt:175](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/NotchSettingsScreen.kt#L175)).
 - [ ] **Screen changes don't animate.** The screen swaps at once.
 - [ ] **Deprecation warnings** from Material 3 1.5: `ListItem`, `SearchBar` and its `InputField`, and
-  `rememberTransformableState`.
+  `rememberTransformableState`. `ListItem` is done (step 16).

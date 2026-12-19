@@ -16,7 +16,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The folder's images, and the lists of names: seen this round, favorites, and to remove.
+ * The folder's images, and the lists of names: seen this round, favorites, and Trash.
  * The one owner of this state. Screens show it, and anything can change it, with or without a screen open.
  */
 @Singleton
@@ -46,8 +46,8 @@ class WallpaperLibrary
         private val _favorites = MutableStateFlow<Set<String>>(emptySet())
         val favorites: StateFlow<Set<String>> = _favorites.asStateFlow()
 
-        private val _toRemove = MutableStateFlow<Set<String>>(emptySet())
-        val toRemove: StateFlow<Set<String>> = _toRemove.asStateFlow()
+        private val _trash = MutableStateFlow<Set<String>>(emptySet())
+        val trash: StateFlow<Set<String>> = _trash.asStateFlow()
 
         private val loadMutex = Mutex()
         private var loaded = false
@@ -56,7 +56,7 @@ class WallpaperLibrary
         // One lock per list, so two callers changing the same list can't lose each other's change.
         private val seenMutex = Mutex()
         private val favoritesMutex = Mutex()
-        private val toRemoveMutex = Mutex()
+        private val trashMutex = Mutex()
 
         /** Runs [block] in the app's scope, so it finishes even if the caller, such as a screen, goes away. */
         private suspend fun <T> inAppScope(block: suspend () -> T): T = scope.async { block() }.await()
@@ -72,7 +72,7 @@ class WallpaperLibrary
                     _folderUri.value = repository.getFolderUri().first()
                     _seen.value = repository.getSeenImages()
                     _favorites.value = repository.getFavoriteImages()
-                    _toRemove.value = repository.getToRemoveImages()
+                    _trash.value = repository.getTrashImages()
                     loaded = true
                 }
                 scanMutex.withLock { scan() }
@@ -121,12 +121,12 @@ class WallpaperLibrary
                 }
             }
 
-        suspend fun toggleToRemove(name: String) =
+        suspend fun toggleTrash(name: String) =
             inAppScope {
-                toRemoveMutex.withLock {
-                    val toRemove = _toRemove.value.toggled(name)
-                    _toRemove.value = toRemove
-                    repository.saveToRemoveImages(toRemove)
+                trashMutex.withLock {
+                    val trash = _trash.value.toggled(name)
+                    _trash.value = trash
+                    repository.saveTrashImages(trash)
                 }
             }
 

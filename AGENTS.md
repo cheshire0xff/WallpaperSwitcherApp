@@ -4,7 +4,7 @@ Wallpaper Switcher is an Android live wallpaper app. You pick a folder of images
 wider), and the app shows one at a time as a live wallpaper. A wider image scrolls sideways as you swipe between home
 screen pages.
 You switch images by hand inside the app ("Next Wallpaper", or "Use as" in the viewer). The app keeps a shuffled
-queue, a history of seen images, favourites, and a "To Remove" list.
+queue, a history of seen images, favorites, and a Trash (images to delete later, kept in `to_remove.txt`).
 
 ## Build and test
 
@@ -34,9 +34,9 @@ All code is under `app/src/main/java/com/cheshire/wallpaperswitcher/`.
 | Path | What it is |
 | --- | --- |
 | `data/Wallpaper.kt` | `Wallpaper(uri, name)`, `ImageInfo` (file and pixel size) and `CurrentWallpaper` (a wallpaper and its flip). |
-| `data/WallpaperRepository.kt` | `@Singleton`. Storage only: DataStore for settings and the current wallpaper, plain text files in `baseDir` for history, favourites, "To Remove" and the folder listing cache. SAF folder queries, image info. |
+| `data/WallpaperRepository.kt` | `@Singleton`. Storage only: DataStore for settings and the current wallpaper, plain text files in `baseDir` for history, favorites, Trash and the folder listing cache. SAF folder queries, the folder's name, image info. |
 | `data/SystemWallpaper.kt` | `@Singleton`. The `WallpaperManager` calls: is our engine on, does it cover the lock screen, set the lock screen, the live wallpaper picker's intent. |
-| `domain/WallpaperLibrary.kt` | `@Singleton`. Owns the folder, its images and the lists of names (seen, favorites, to remove) as `StateFlow`s. Each list changes under its own `Mutex`. |
+| `domain/WallpaperLibrary.kt` | `@Singleton`. Owns the folder, its images and the lists of names (seen, favorites, trash) as `StateFlow`s. Each list changes under its own `Mutex`. |
 | `domain/WallpaperSwitcher.kt` | `@Singleton`. Owns the shuffle queue (`WallpaperPlaylist`) and switching: Next, showing a chosen image, a new round. One switch at a time, under a `Mutex`. |
 | `di/AppModule.kt` | Hilt bindings, and `@ApplicationScope`: a scope for work that must finish even if its screen closes. |
 | `ui/viewmodel/WallpaperViewModel.kt` | The single `@HiltViewModel`. Compose copies of the library's and switcher's state (`mutableStateOf` with `private set`), sorted lists (`derivedStateOf`), and screen state: sort options, the library tab, the notch settings, the system status. Actions go to the library and switcher. |
@@ -75,7 +75,7 @@ These look like things to fix, but they're deliberate:
 - Commit messages: one short sentence, sentence case, ending with a period, for example
   "Hide notch bar can be rounded.".
 - The debug build has the `.debug` application ID suffix and is called "Wallpapers (Debug)", so it installs
-  next to the release build. To make it the live wallpaper, use Settings → Restart Engine, which opens the system
+  next to the release build. To make it the live wallpaper, use Settings → Live wallpaper picker, which opens the system
   live wallpaper picker.
 - Version: `versionCode` / `versionName` in [app/build.gradle.kts](app/build.gradle.kts). Only bump them for a release.
 

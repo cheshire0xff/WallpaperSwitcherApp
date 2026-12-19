@@ -48,6 +48,10 @@ class WallpaperViewModel
         // Copies of the library's state, for the screens. Code here reads the library itself, which is never behind.
         var folderUri by mutableStateOf<Uri?>(null)
             private set
+
+        /** The folder as people know it, such as "Pictures/Panoramas". Null while there's none, or it's unknown. */
+        var folderLabel by mutableStateOf<String?>(null)
+            private set
         var cachedImages by mutableStateOf<List<Wallpaper>>(emptyList())
             private set
         var isScanning by mutableStateOf(false)
@@ -68,7 +72,7 @@ class WallpaperViewModel
             private set
         var favoriteNames by mutableStateOf<Set<String>>(emptySet())
             private set
-        var toRemoveNames by mutableStateOf<Set<String>>(emptySet())
+        var trashNames by mutableStateOf<Set<String>>(emptySet())
             private set
 
         /** Whether our engine is the live wallpaper. Read at once, so the "Engine disabled" card doesn't flash. */
@@ -86,7 +90,7 @@ class WallpaperViewModel
             private set
         var historySortOption by mutableStateOf(SortOption.TIME_ADDED_DESC)
             private set
-        var toRemoveSortOption by mutableStateOf(SortOption.TIME_ADDED_DESC)
+        var trashSortOption by mutableStateOf(SortOption.TIME_ADDED_DESC)
             private set
 
         var notchSettings by mutableStateOf(NotchSettings())
@@ -118,8 +122,8 @@ class WallpaperViewModel
             seenImageNames.mapNotNull { imageMap[it] }.applySort(historySortOption)
         }
 
-        val toRemoveImages by derivedStateOf {
-            toRemoveNames.mapNotNull { imageMap[it] }.applySort(toRemoveSortOption)
+        val trashImages by derivedStateOf {
+            trashNames.mapNotNull { imageMap[it] }.applySort(trashSortOption)
         }
 
         /** The images not shown yet this round, in the order Next will show them. A copy of the switcher's. */
@@ -133,12 +137,15 @@ class WallpaperViewModel
             copy(library.folderAccessLost) { folderAccessLost = it }
             copy(library.seen) { seenImageNames = it }
             copy(library.favorites) { favoriteNames = it }
-            copy(library.toRemove) { toRemoveNames = it }
+            copy(library.trash) { trashNames = it }
             copy(switcher.queue) { shuffledQueue = it }
             copy(switcher.current) { current ->
                 currentWallpaperUri = current?.wallpaper?.uri
                 currentWallpaperName = current?.wallpaper?.name
                 currentWallpaperFlipped = current?.isFlipped ?: false
+            }
+            viewModelScope.launch {
+                library.folderUri.collectLatest { uri -> folderLabel = uri?.let { repository.getFolderLabel(it) } }
             }
             // The image info follows the current image, wherever the switch came from.
             viewModelScope.launch {
@@ -208,9 +215,9 @@ class WallpaperViewModel
             viewModelScope.launch { library.toggleFavorite(targetName) }
         }
 
-        fun toggleToRemove(name: String? = null) {
+        fun toggleTrash(name: String? = null) {
             val targetName = name ?: currentWallpaperName ?: return
-            viewModelScope.launch { library.toggleToRemove(targetName) }
+            viewModelScope.launch { library.toggleTrash(targetName) }
         }
 
         /** Starts a new round: every image counts as not shown again. */
@@ -237,8 +244,8 @@ class WallpaperViewModel
             historySortOption = option
         }
 
-        fun updateToRemoveSortOption(option: SortOption) {
-            toRemoveSortOption = option
+        fun updateTrashSortOption(option: SortOption) {
+            trashSortOption = option
         }
 
         fun updateNotchSettings(settings: NotchSettings) {

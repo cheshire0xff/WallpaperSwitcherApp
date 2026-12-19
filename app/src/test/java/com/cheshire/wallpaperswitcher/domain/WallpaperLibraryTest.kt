@@ -93,7 +93,7 @@ class WallpaperLibraryTest {
             writeCache(baseTestUri, 1000L, "a.jpg", "b.jpg")
             repository.saveFavorites(setOf("a.jpg"))
             repository.saveSeenImages(setOf("b.jpg"))
-            repository.saveToRemoveImages(setOf("c.jpg"))
+            repository.saveTrashImages(setOf("c.jpg"))
 
             library.load()
 
@@ -101,7 +101,7 @@ class WallpaperLibraryTest {
             assertEquals(listOf("a.jpg", "b.jpg"), library.images.value.map { it.name })
             assertEquals(setOf("a.jpg"), library.favorites.value)
             assertEquals(setOf("b.jpg"), library.seen.value)
-            assertEquals(setOf("c.jpg"), library.toRemove.value)
+            assertEquals(setOf("c.jpg"), library.trash.value)
             assertFalse(library.isScanning.value)
         }
 
@@ -230,18 +230,18 @@ class WallpaperLibraryTest {
     fun `toggles update the lists and save them`() =
         runTest {
             library.toggleFavorite("img.jpg")
-            library.toggleToRemove("bad.jpg")
+            library.toggleTrash("bad.jpg")
             assertEquals(setOf("img.jpg"), library.favorites.value)
             assertEquals(setOf("img.jpg"), repository.getFavoriteImages())
-            assertEquals(setOf("bad.jpg"), library.toRemove.value)
-            assertEquals(setOf("bad.jpg"), repository.getToRemoveImages())
+            assertEquals(setOf("bad.jpg"), library.trash.value)
+            assertEquals(setOf("bad.jpg"), repository.getTrashImages())
 
             library.toggleFavorite("img.jpg")
-            library.toggleToRemove("bad.jpg")
+            library.toggleTrash("bad.jpg")
             assertTrue(library.favorites.value.isEmpty())
             assertTrue(repository.getFavoriteImages().isEmpty())
-            assertTrue(library.toRemove.value.isEmpty())
-            assertTrue(repository.getToRemoveImages().isEmpty())
+            assertTrue(library.trash.value.isEmpty())
+            assertTrue(repository.getTrashImages().isEmpty())
         }
 
     @Test

@@ -10,7 +10,7 @@ import com.cheshire.wallpaperswitcher.data.Wallpaper
 internal class WallpaperPlaylist {
     private var allImages: List<Wallpaper> = emptyList()
     private var seenNames: Set<String> = emptySet()
-    private var toRemoveNames: Set<String> = emptySet()
+    private var trashNames: Set<String> = emptySet()
     private val queue = mutableListOf<Wallpaper>()
 
     /**
@@ -19,11 +19,11 @@ internal class WallpaperPlaylist {
     fun updateData(
         all: List<Wallpaper>,
         seen: Set<String>,
-        toRemove: Set<String>,
+        trash: Set<String>,
     ) {
         allImages = all
         seenNames = seen
-        toRemoveNames = toRemove
+        trashNames = trash
         regenerateQueue()
     }
 
@@ -35,15 +35,15 @@ internal class WallpaperPlaylist {
         if (seen.isEmpty()) regenerateQueue()
     }
 
-    fun updateToRemoveNames(toRemove: Set<String>) {
-        toRemoveNames = toRemove
-        // Remove any newly added 'toRemove' items from the active queue
-        queue.removeAll { it.name in toRemoveNames }
+    fun updateTrashNames(trash: Set<String>) {
+        trashNames = trash
+        // Images just moved to Trash leave the queue.
+        queue.removeAll { it.name in trashNames }
     }
 
     private fun regenerateQueue() {
         queue.clear()
-        queue.addAll(allImages.filter { it.name !in seenNames && it.name !in toRemoveNames }.shuffled())
+        queue.addAll(allImages.filter { it.name !in seenNames && it.name !in trashNames }.shuffled())
     }
 
     /**

@@ -93,10 +93,10 @@ fun DashboardScreen(
                 uri = viewModel.currentWallpaperUri,
                 info = viewModel.currentImageInfo,
                 isFavorite = viewModel.currentWallpaperName in viewModel.favoriteNames,
-                isToRemove = viewModel.currentWallpaperName in viewModel.toRemoveNames,
+                isInTrash = viewModel.currentWallpaperName in viewModel.trashNames,
                 isFlipped = viewModel.currentWallpaperFlipped,
                 onToggleFavorite = { viewModel.toggleFavorite() },
-                onToggleToRemove = { viewModel.toggleToRemove() },
+                onToggleTrash = { viewModel.toggleTrash() },
                 onClick = { showEnlarged = true },
             )
         } else {

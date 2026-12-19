@@ -131,7 +131,6 @@ fun NotchSettingsScreen(
                     }
 
                     ListItem(
-                        headlineContent = { Text("Enable Notch", color = Color.White) },
                         trailingContent = {
                             Switch(
                                 checked = settings.enabled,
@@ -139,7 +138,9 @@ fun NotchSettingsScreen(
                             )
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
+                    ) {
+                        Text("Enable Notch", color = Color.White)
+                    }
 
                     if (settings.enabled) {
                         NotchSlider(

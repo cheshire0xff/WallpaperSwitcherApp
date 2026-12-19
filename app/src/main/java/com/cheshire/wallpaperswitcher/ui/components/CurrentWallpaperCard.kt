@@ -13,9 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalIconButton
@@ -43,10 +43,10 @@ fun CurrentWallpaperCard(
     uri: Uri?,
     info: ImageInfo,
     isFavorite: Boolean,
-    isToRemove: Boolean,
+    isInTrash: Boolean,
     isFlipped: Boolean,
     onToggleFavorite: () -> Unit,
-    onToggleToRemove: () -> Unit,
+    onToggleTrash: () -> Unit,
     onClick: () -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -103,9 +103,9 @@ fun CurrentWallpaperCard(
 
                     // Remove Toggle Button
                     FilledTonalIconButton(
-                        onClick = onToggleToRemove,
+                        onClick = onToggleTrash,
                         colors =
-                            if (isToRemove) {
+                            if (isInTrash) {
                                 IconButtonDefaults.filledTonalIconButtonColors(
                                     containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f),
                                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -118,8 +118,8 @@ fun CurrentWallpaperCard(
                             },
                     ) {
                         Icon(
-                            if (isToRemove) Icons.Default.DeleteSweep else Icons.Outlined.DeleteOutline,
-                            contentDescription = "To Remove",
+                            if (isInTrash) Icons.Default.Delete else Icons.Outlined.Delete,
+                            contentDescription = "Trash",
                         )
                     }
                 }

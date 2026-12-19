@@ -107,21 +107,21 @@ class WallpaperSwitcherTest {
         }
 
     @Test
-    fun `images marked to remove leave the queue`() =
+    fun `images moved to Trash leave the queue`() =
         runTest {
             repository.updateCurrentWallpaper(Uri.parse("content://initial"), "initial.jpg")
             val (library, switcher) = switcherWith("img1.jpg", "img2.jpg")
             assertEquals(2, switcher.queue.value.size)
 
-            library.toggleToRemove("img1.jpg")
+            library.toggleTrash("img1.jpg")
 
             assertEquals(listOf("img2.jpg"), switcher.queue.value.map { it.name })
         }
 
     @Test
-    fun `images already marked to remove are never shown`() =
+    fun `images already in Trash are never shown`() =
         runTest {
-            repository.saveToRemoveImages(setOf("img1.jpg"))
+            repository.saveTrashImages(setOf("img1.jpg"))
             val (_, switcher) = switcherWith("img1.jpg", "img2.jpg")
 
             val shown = listOfNotNull(currentName()) + List(3) { switcher.next()?.name }

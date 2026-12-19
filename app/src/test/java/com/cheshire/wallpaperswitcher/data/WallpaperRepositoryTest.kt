@@ -90,12 +90,12 @@ class WallpaperRepositoryTest {
         }
 
     @Test
-    fun `save and get to remove images`() =
+    fun `save and get trash images`() =
         runTest {
-            val toRemove = setOf("bad1.jpg", "bad2.png")
-            repository.saveToRemoveImages(toRemove)
-            val retrieved = repository.getToRemoveImages()
-            assertEquals(toRemove, retrieved)
+            val trash = setOf("bad1.jpg", "bad2.png")
+            repository.saveTrashImages(trash)
+            val retrieved = repository.getTrashImages()
+            assertEquals(trash, retrieved)
         }
 
     @Test

@@ -38,7 +38,25 @@ internal const val CACHE_FILE_NAME = "image_cache_v2.txt"
 private const val OLD_CACHE_FILE_NAME = "image_cache.txt"
 private const val SEEN_IMAGES_FILE = "seen_images.txt"
 private const val FAVORITES_FILE = "favorites.txt"
-private const val TO_REMOVE_FILE = "to_remove.txt"
+
+// The file keeps its old name, so the list survives the rename to Trash.
+private const val TRASH_FILE = "to_remove.txt"
+
+private const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
+
+/**
+ * The path in a document ID from the device's storage provider: "primary:Pictures/Panoramas" is
+ * "Pictures/Panoramas". Another volume, such as an SD card, keeps its ID in front: "1234-5678/DCIM".
+ */
+internal fun storagePath(documentId: String): String {
+    val volume = documentId.substringBefore(':')
+    val path = documentId.substringAfter(':', "")
+    return when {
+        volume == "primary" -> path.ifEmpty { "Internal storage" }
+        path.isEmpty() -> volume
+        else -> "$volume/$path"
+    }
+}
 
 data class CacheData(
     val folderUri: Uri? = null,
@@ -100,7 +118,7 @@ class WallpaperRepository
 
         suspend fun getFavoriteImages(): Set<String> = readSetFromFile(FAVORITES_FILE)
 
-        suspend fun getToRemoveImages(): Set<String> = readSetFromFile(TO_REMOVE_FILE)
+        suspend fun getTrashImages(): Set<String> = readSetFromFile(TRASH_FILE)
 
         /** The current wallpaper with its name and flip, from one DataStore snapshot. Null until one is chosen. */
         fun getCurrentWallpaperState(): Flow<CurrentWallpaper?> =
@@ -190,6 +208,25 @@ class WallpaperRepository
         /** True while the app still holds the read permission it took when the folder was picked. */
         fun hasFolderAccess(uri: Uri): Boolean =
             context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+
+        /**
+         * The folder's name for people: its path, such as "Pictures/Panoramas", on the device's own storage, or the
+         * name its provider gives it. Null if the provider can't say.
+         */
+        suspend fun getFolderLabel(uri: Uri): String? =
+            withContext(ioDispatcher) {
+                try {
+                    val documentId = DocumentsContract.getTreeDocumentId(uri)
+                    if (uri.authority == EXTERNAL_STORAGE_AUTHORITY) return@withContext storagePath(documentId)
+                    val documentUri = DocumentsContract.buildDocumentUriUsingTree(uri, documentId)
+                    context.contentResolver
+                        .query(documentUri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
+                        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error getting folder name: ${e.message}")
+                    null
+                }
+            }
 
         /** The folder's last-modified time, or null if the folder can't be opened. */
         suspend fun getDirectoryLastModified(uri: Uri): Long? =
@@ -375,7 +412,7 @@ class WallpaperRepository
             saveSetToFile(FAVORITES_FILE, favNames)
         }
 
-        suspend fun saveToRemoveImages(names: Set<String>) {
-            saveSetToFile(TO_REMOVE_FILE, names)
+        suspend fun saveTrashImages(names: Set<String>) {
+            saveSetToFile(TRASH_FILE, names)
         }
     }

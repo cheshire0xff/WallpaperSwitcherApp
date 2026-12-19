@@ -100,8 +100,8 @@ fun ImageGridScreen(
     showSort: Boolean = true,
     currentSortOption: SortOption = SortOption.TIME_ADDED_DESC,
     onSortOptionChange: (SortOption) -> Unit = {},
-    showHideToRemoveOption: Boolean = true,
-    initialHideToRemove: Boolean = true,
+    showHideTrashOption: Boolean = true,
+    initialHideTrash: Boolean = true,
 ) {
     var selectedImage by remember { mutableStateOf<Wallpaper?>(null) }
     val gridState = rememberLazyGridState()
@@ -111,11 +111,11 @@ fun ImageGridScreen(
     var searchQuery by remember { mutableStateOf("") }
     var isSearchActive by remember { mutableStateOf(false) }
 
-    // To remove filtering state
-    var hideToRemove by remember { mutableStateOf(initialHideToRemove) }
+    // Whether images in Trash are hidden.
+    var hideTrash by remember { mutableStateOf(initialHideTrash) }
 
     val filteredImages =
-        remember(images, searchQuery, hideToRemove, viewModel.toRemoveNames) {
+        remember(images, searchQuery, hideTrash, viewModel.trashNames) {
             val base =
                 if (searchQuery.isBlank()) {
                     images
@@ -123,15 +123,15 @@ fun ImageGridScreen(
                     images.filter { it.name.contains(searchQuery, ignoreCase = true) }
                 }
 
-            if (hideToRemove) {
-                base.filter { it.name !in viewModel.toRemoveNames }
+            if (hideTrash) {
+                base.filter { it.name !in viewModel.trashNames }
             } else {
                 base
             }
         }
 
     // Scroll to top when sort option changes or filter toggles.
-    LaunchedEffect(currentSortOption, hideToRemove) {
+    LaunchedEffect(currentSortOption, hideTrash) {
         gridState.scrollToItem(0)
     }
 
@@ -187,12 +187,10 @@ fun ImageGridScreen(
             ) {
                 items(filteredImages.take(20)) { image ->
                     ListItem(
-                        headlineContent = {
-                            Text(
-                                image.name,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        onClick = {
+                            selectedImage = image
+                            isSearchActive = false
+                            scope.launch { gridState.scrollToItem(0) }
                         },
                         leadingContent = {
                             AsyncImage(
@@ -211,13 +209,13 @@ fun ImageGridScreen(
                                 contentScale = ContentScale.Crop,
                             )
                         },
-                        modifier =
-                            Modifier.clickable {
-                                selectedImage = image
-                                isSearchActive = false
-                                scope.launch { gridState.scrollToItem(0) }
-                            },
-                    )
+                    ) {
+                        Text(
+                            image.name,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -231,18 +229,18 @@ fun ImageGridScreen(
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (showHideToRemoveOption) {
+                if (showHideTrashOption) {
                     LazyRow(
                         modifier = Modifier.weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         item {
                             FilterChip(
-                                selected = hideToRemove,
-                                onClick = { hideToRemove = !hideToRemove },
-                                label = { Text("Hide Removed") },
+                                selected = hideTrash,
+                                onClick = { hideTrash = !hideTrash },
+                                label = { Text("Hide Trash") },
                                 leadingIcon = {
-                                    if (hideToRemove) {
+                                    if (hideTrash) {
                                         Icon(
                                             imageVector = Icons.Default.Check,
                                             contentDescription = null,

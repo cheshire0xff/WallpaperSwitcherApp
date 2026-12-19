@@ -20,11 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.Wallpaper
-import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -77,7 +77,7 @@ fun EnlargedImageDialog(
 
     val name = wallpaper.name
     val isFavorite = name in viewModel.favoriteNames
-    val isToRemove = name in viewModel.toRemoveNames
+    val isInTrash = name in viewModel.trashNames
 
     // Transformation state
     var scale by remember { mutableFloatStateOf(1f) }
@@ -283,10 +283,10 @@ fun EnlargedImageDialog(
                                 }
 
                                 WallpaperActionButton(
-                                    icon = if (isToRemove) Icons.Default.DeleteSweep else Icons.Outlined.DeleteOutline,
+                                    icon = if (isInTrash) Icons.Default.Delete else Icons.Outlined.Delete,
                                     label = "Trash",
-                                    onClick = { viewModel.toggleToRemove(name) },
-                                    tint = if (isToRemove) MaterialTheme.colorScheme.error else Color.White,
+                                    onClick = { viewModel.toggleTrash(name) },
+                                    tint = if (isInTrash) MaterialTheme.colorScheme.error else Color.White,
                                 )
                             }
                         }
