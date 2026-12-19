@@ -194,7 +194,16 @@ Fixes: "Losing folder access looks like an empty folder".
 Tests: if Robolectric doesn't track persisted permissions, the existing VM tests will see the flag as true.
 That's harmless because nothing asserts it. Add one test for the lost case.
 
+Also fix in this step (found by code review after step 7): when the engine fails to load the current image, nothing
+retries it. Choosing the same image again doesn't help, because DataStore doesn't emit when a write leaves the value
+unchanged, so the engine gets nothing. In
+[ScrollingWallpaperService.kt](app/src/main/java/com/cheshire/wallpaperswitcher/service/ScrollingWallpaperService.kt):
+- When `loadWallpaper` fails, keep the request as the engine's failed request. Clear it after a successful load.
+- In `onVisibilityChanged(true)`, retry a failed request. Route the retry through the same collector (for example
+  `combine` the wallpaper flow with a retry counter), so a retry can't race a newer wallpaper.
+
 Device: pick a folder, rename it in Files, reopen the app → the card shows, and choosing the folder again fixes it.
+Then go to the home screen → the wallpaper loads without choosing an image again.
 
 ### 11. Lock screen result
 
