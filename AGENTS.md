@@ -23,7 +23,8 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml), JDK 21) runs:
   compose rules. `testutil/ViewModelFixture.kt` builds a real ViewModel on the fake folder; pass
   `replaceMain = false` in Compose tests, so Coil's main-thread work stays on the main thread. Window insets are
   zero under Robolectric, so layout around the system bars still needs the emulator.
-- The live wallpaper engine has no tests. Check engine changes on a device.
+- The live wallpaper engine has no tests. Check engine changes on a device. On Xiaomi phones, read
+  [docs/xiaomi.md](docs/xiaomi.md) first: the launcher there can stop reporting scrolling.
 
 ## Stack
 
