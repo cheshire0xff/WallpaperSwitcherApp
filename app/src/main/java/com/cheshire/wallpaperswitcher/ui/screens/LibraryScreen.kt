@@ -74,6 +74,8 @@ private const val QUEUE_TAB = 3
 
 /** One of the Library's lists, and how its grid behaves. */
 private class LibraryList(
+    // Saved with the settings that are kept for each list: don't rename.
+    val key: String,
     val images: List<Wallpaper>,
     val emptyText: String,
     // Null for a list with a fixed order (Up next).
@@ -107,6 +109,7 @@ fun LibraryScreen(
         when (selectedIndex) {
             0 -> {
                 LibraryList(
+                    key = "all",
                     images = viewModel.allImagesSorted,
                     emptyText = "No images in this folder.",
                     sortOption = viewModel.allImagesSortOption,
@@ -116,6 +119,7 @@ fun LibraryScreen(
 
             1 -> {
                 LibraryList(
+                    key = "favorites",
                     images = viewModel.favoriteImages,
                     emptyText = "No favorites yet. Tap \u2665 on an image to add it.",
                     sortOption = viewModel.favoritesSortOption,
@@ -125,6 +129,7 @@ fun LibraryScreen(
 
             2 -> {
                 LibraryList(
+                    key = "trash",
                     images = viewModel.trashImages,
                     emptyText = "Trash is empty.",
                     sortOption = viewModel.trashSortOption,
@@ -136,6 +141,7 @@ fun LibraryScreen(
 
             HISTORY -> {
                 LibraryList(
+                    key = "history",
                     images = viewModel.historyImages,
                     emptyText = "Nothing shown yet.",
                     sortOption = viewModel.historySortOption,
@@ -146,12 +152,15 @@ fun LibraryScreen(
 
             else -> {
                 LibraryList(
+                    key = "up_next",
                     images = viewModel.shuffledQueue,
                     emptyText = "Every image has been shown. Next starts a new round.",
                     showHideTrashOption = false,
                 )
             }
         }
+
+    val showBadges = list.key !in viewModel.listsWithoutBadges
 
     val queryState = rememberTextFieldState()
     val query = queryState.text.toString()
@@ -195,7 +204,12 @@ fun LibraryScreen(
                 }
             },
             actions = {
-                list.sortOption?.let { SortMenuButton(it, list.onSortOptionChange) }
+                ListMenuButton(
+                    currentSortOption = list.sortOption,
+                    onSortOptionChange = list.onSortOptionChange,
+                    showBadges = showBadges,
+                    onShowBadgesChange = { viewModel.setBadgesShown(list.key, it) },
+                )
             },
         )
         // The drop-down: the names that match, with small thumbnails.
@@ -224,6 +238,7 @@ fun LibraryScreen(
                 emptyText = list.emptyText,
                 query = query,
                 sortOption = list.sortOption,
+                showBadges = showBadges,
                 onImageClick = { images, index -> viewerPages = images to index },
                 showHideTrashOption = list.showHideTrashOption,
                 initialHideTrash = list.initialHideTrash,

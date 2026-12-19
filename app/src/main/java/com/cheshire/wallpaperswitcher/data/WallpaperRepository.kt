@@ -17,6 +17,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +87,7 @@ class WallpaperRepository
             val CURRENT_WALLPAPER_URI = stringPreferencesKey("current_wallpaper_uri")
             val CURRENT_WALLPAPER_FLIPPED = booleanPreferencesKey("current_wallpaper_flipped")
             val LAST_LIBRARY_TAB = intPreferencesKey("last_library_tab")
+            val LISTS_WITHOUT_BADGES = stringSetPreferencesKey("lists_without_badges")
             val NOTCH_ENABLED = booleanPreferencesKey("notch_enabled")
             val NOTCH_COLOR = intPreferencesKey("notch_color")
             val NOTCH_HEIGHT = intPreferencesKey("notch_height")
@@ -154,6 +156,17 @@ class WallpaperRepository
         suspend fun saveLibraryTabIndex(index: Int) {
             dataStore.edit { preferences ->
                 preferences[PreferenceKeys.LAST_LIBRARY_TAB] = index
+            }
+        }
+
+        /** The Library lists whose thumbnails show no badges. */
+        fun getListsWithoutBadges(): Flow<Set<String>> =
+            dataStore.data
+                .map { preferences -> preferences[PreferenceKeys.LISTS_WITHOUT_BADGES] ?: emptySet() }
+
+        suspend fun saveListsWithoutBadges(lists: Set<String>) {
+            dataStore.edit { preferences ->
+                preferences[PreferenceKeys.LISTS_WITHOUT_BADGES] = lists
             }
         }
 

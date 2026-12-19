@@ -82,6 +82,10 @@ class WallpaperViewModel
         var libraryTabIndex by mutableIntStateOf(0)
             private set
 
+        /** The Library lists whose thumbnails show no badges, by the keys LibraryScreen gives them. */
+        var listsWithoutBadges by mutableStateOf(emptySet<String>())
+            private set
+
         var allImagesSortOption by mutableStateOf(SortOption.TIME_ADDED_DESC)
             private set
         var favoritesSortOption by mutableStateOf(SortOption.TIME_ADDED_DESC)
@@ -160,6 +164,7 @@ class WallpaperViewModel
 
             viewModelScope.launch {
                 libraryTabIndex = repository.getLibraryTabIndex().first()
+                listsWithoutBadges = repository.getListsWithoutBadges().first()
                 notchSettings = repository.getNotchSettings().first()
                 refreshSystemStatus()
                 // A big folder can take seconds to list. The switcher picks a first image if there's none yet.
@@ -232,6 +237,17 @@ class WallpaperViewModel
             libraryTabIndex = index
             viewModelScope.launch {
                 repository.saveLibraryTabIndex(index)
+            }
+        }
+
+        fun setBadgesShown(
+            list: String,
+            shown: Boolean,
+        ) {
+            listsWithoutBadges = if (shown) listsWithoutBadges - list else listsWithoutBadges + list
+            val lists = listsWithoutBadges
+            viewModelScope.launch {
+                repository.saveListsWithoutBadges(lists)
             }
         }
 
