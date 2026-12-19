@@ -72,6 +72,13 @@ Found during the design review. Line numbers are as of commit `233668c`.
   ([WallpaperRepository.kt:169](app/src/main/java/com/cheshire/wallpaperswitcher/data/WallpaperRepository.kt#L169)),
   so a crash or kill mid-write can truncate favourites, history or to-remove.
   Fix: write through `AtomicFile`.
+- [ ] **A listing that comes back empty replaces the saved list.** If the folder's provider returns no rows
+  without an error, `refreshCache` saves the empty list over the cache, and the library shows no images. Seen on
+  the emulator, whose storage provider listed every folder as empty, saying it was "hidden", until a reboot. An
+  error thrown by the query already keeps the cache. An empty listing with no error looks the same as a folder
+  that really is empty.
+  Fix: when a folder that had images lists none, keep showing the saved list (without saving the empty one) and
+  try again on the next open. Only lost access (`folderAccessLost`) or a second empty listing clears it.
 
 ## Simplifications
 
