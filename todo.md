@@ -51,7 +51,7 @@ Found during the design review. Line numbers are as of commit `233668c`.
 
 ### Feedback and errors
 
-- [ ] **"Next Wallpaper" with the engine off shows a warning and then switches anyway**
+- [x] **"Next Wallpaper" with the engine off shows a warning and then switches anyway**
   ([MainAppShell.kt:117](app/src/main/java/com/cheshire/wallpaperswitcher/ui/MainAppShell.kt#L117)).
   Pick one: block the switch, or switch without the warning.
 - [ ] **"Lock screen updated!" shows before the lock screen has actually been set**

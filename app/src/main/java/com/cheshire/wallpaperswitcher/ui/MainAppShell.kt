@@ -131,8 +131,9 @@ fun MainAppShell(viewModel: WallpaperViewModel) {
                                     "Please enable the engine first",
                                     Toast.LENGTH_SHORT,
                                 ).show()
+                        } else {
+                            viewModel.nextWallpaper()
                         }
-                        viewModel.nextWallpaper()
                     },
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
