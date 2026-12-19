@@ -1,37 +1,90 @@
 package com.cheshire.wallpaperswitcher.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AppBarWithSearch
+import androidx.compose.material3.ExpandedFullScreenSearchBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.SearchBarState
+import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
+import com.cheshire.wallpaperswitcher.data.Wallpaper
+import com.cheshire.wallpaperswitcher.ui.components.EnlargedImageDialog
+import com.cheshire.wallpaperswitcher.ui.viewmodel.SortOption
 import com.cheshire.wallpaperswitcher.ui.viewmodel.WallpaperViewModel
+import kotlinx.coroutines.launch
 
 // The saved list index. History and Up Next share the Queue tab, with a switch between them.
 private const val HISTORY = 3
 private const val UP_NEXT = 4
 private const val QUEUE_TAB = 3
 
+/** One of the Library's lists, and how its grid behaves. */
+private class LibraryList(
+    val images: List<Wallpaper>,
+    val emptyText: String,
+    // Null for a list with a fixed order (Up next).
+    val sortOption: SortOption? = null,
+    val onSortOptionChange: (SortOption) -> Unit = {},
+    val showHideTrashOption: Boolean = true,
+    val initialHideTrash: Boolean = true,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     viewModel: WallpaperViewModel,
@@ -51,81 +104,229 @@ fun LibraryScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        val selectedTab = minOf(selectedIndex, QUEUE_TAB)
-        EvenTabRow(
-            tabs = tabs,
-            selectedTab = selectedTab,
-            onSelect = { index -> selectedIndex = if (index == QUEUE_TAB) queueIndex else index },
-            modifier = Modifier.padding(bottom = 16.dp),
-        )
-
-        val queueSwitch: @Composable () -> Unit = {
-            QueueSwitch(
-                showHistory = selectedIndex == HISTORY,
-                onShowHistoryChange = {
-                    selectedIndex = if (it) HISTORY else UP_NEXT
-                    queueIndex = selectedIndex
-                },
-            )
-        }
-
+    val list =
         when (selectedIndex) {
             0 -> {
-                ImageGridScreen(
+                LibraryList(
                     images = viewModel.allImagesSorted,
-                    viewModel = viewModel,
-                    onBack = onBack,
-                    currentSortOption = viewModel.allImagesSortOption,
-                    onSortOptionChange = { viewModel.updateAllImagesSortOption(it) },
-                    initialHideTrash = true,
+                    emptyText = "No images in this folder.",
+                    sortOption = viewModel.allImagesSortOption,
+                    onSortOptionChange = viewModel::updateAllImagesSortOption,
                 )
             }
 
             1 -> {
-                ImageGridScreen(
+                LibraryList(
                     images = viewModel.favoriteImages,
-                    viewModel = viewModel,
-                    onBack = onBack,
-                    currentSortOption = viewModel.favoritesSortOption,
-                    onSortOptionChange = { viewModel.updateFavoritesSortOption(it) },
-                    initialHideTrash = true,
+                    emptyText = "No favorites yet. Tap \u2665 on an image to add it.",
+                    sortOption = viewModel.favoritesSortOption,
+                    onSortOptionChange = viewModel::updateFavoritesSortOption,
                 )
             }
 
             2 -> {
-                ImageGridScreen(
+                LibraryList(
                     images = viewModel.trashImages,
-                    viewModel = viewModel,
-                    onBack = onBack,
-                    currentSortOption = viewModel.trashSortOption,
-                    onSortOptionChange = { viewModel.updateTrashSortOption(it) },
+                    emptyText = "Trash is empty.",
+                    sortOption = viewModel.trashSortOption,
+                    onSortOptionChange = viewModel::updateTrashSortOption,
                     showHideTrashOption = false,
                     initialHideTrash = false,
                 )
             }
 
             HISTORY -> {
-                ImageGridScreen(
+                LibraryList(
                     images = viewModel.historyImages,
-                    viewModel = viewModel,
-                    onBack = onBack,
-                    currentSortOption = viewModel.historySortOption,
+                    emptyText = "Nothing shown yet.",
+                    sortOption = viewModel.historySortOption,
                     onSortOptionChange = viewModel::updateHistorySortOption,
                     initialHideTrash = false,
-                    header = queueSwitch,
                 )
             }
 
-            UP_NEXT -> {
-                ImageGridScreen(
+            else -> {
+                LibraryList(
                     images = viewModel.shuffledQueue,
-                    viewModel = viewModel,
-                    onBack = onBack,
-                    showSort = false,
+                    emptyText = "Every image has been shown. Next starts a new round.",
                     showHideTrashOption = false,
-                    header = queueSwitch,
                 )
+            }
+        }
+
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
+    val searchedImages =
+        remember(list.images, query) {
+            if (query.isBlank()) list.images else list.images.filter { it.name.contains(query.trim(), ignoreCase = true) }
+        }
+    val searchBarState = rememberSearchBarState()
+    val scrollBehavior = SearchBarDefaults.enterAlwaysSearchBarScrollBehavior()
+    val scope = rememberCoroutineScope()
+    var selectedImage by remember { mutableStateOf<Wallpaper?>(null) }
+
+    // A search left in the bar is cleared before Back leaves the Library. The open drop-down handles Back itself.
+    BackHandler(enabled = query.isNotEmpty()) { queryState.clearText() }
+
+    val inputField: @Composable () -> Unit = {
+        SearchInputField(
+            queryState = queryState,
+            searchBarState = searchBarState,
+            onCollapse = { scope.launch { searchBarState.animateToCollapsed() } },
+        )
+    }
+
+    // The column keeps clear of the status bar, so the tabs stop below it when the search bar scrolls away.
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+    ) {
+        AppBarWithSearch(
+            state = searchBarState,
+            inputField = inputField,
+            scrollBehavior = scrollBehavior,
+            windowInsets = WindowInsets(0.dp),
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+            },
+            actions = {
+                list.sortOption?.let { SortMenuButton(it, list.onSortOptionChange) }
+            },
+        )
+        // The drop-down: the names that match, with small thumbnails.
+        ExpandedFullScreenSearchBar(state = searchBarState, inputField = inputField) {
+            SearchResults(
+                images = searchedImages,
+                onImageClick = { image ->
+                    selectedImage = image
+                    scope.launch { searchBarState.animateToCollapsed() }
+                },
+            )
+        }
+
+        EvenTabRow(
+            tabs = tabs,
+            selectedTab = minOf(selectedIndex, QUEUE_TAB),
+            onSelect = { index -> selectedIndex = if (index == QUEUE_TAB) queueIndex else index },
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+
+        // Each list keeps its own scroll position and chip while it's shown, and starts fresh when you come back.
+        key(selectedIndex) {
+            ImageGridScreen(
+                images = searchedImages,
+                viewModel = viewModel,
+                emptyText = list.emptyText,
+                query = query,
+                sortOption = list.sortOption,
+                onImageClick = { selectedImage = it },
+                showHideTrashOption = list.showHideTrashOption,
+                initialHideTrash = list.initialHideTrash,
+                header =
+                    if (selectedIndex >= QUEUE_TAB) {
+                        {
+                            QueueSwitch(
+                                showHistory = selectedIndex == HISTORY,
+                                onShowHistoryChange = {
+                                    selectedIndex = if (it) HISTORY else UP_NEXT
+                                    queueIndex = selectedIndex
+                                },
+                            )
+                        }
+                    } else {
+                        null
+                    },
+            )
+        }
+    }
+
+    selectedImage?.let { image ->
+        EnlargedImageDialog(
+            wallpaper = image,
+            viewModel = viewModel,
+            onDismiss = { selectedImage = null },
+            onSetWallpaper = { request ->
+                viewModel.setWallpaper(request, image.name)
+                selectedImage = null
+                onBack()
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchInputField(
+    queryState: TextFieldState,
+    searchBarState: SearchBarState,
+    onCollapse: () -> Unit,
+) {
+    val expanded = searchBarState.currentValue == SearchBarValue.Expanded
+    SearchBarDefaults.InputField(
+        textFieldState = queryState,
+        searchBarState = searchBarState,
+        onSearch = { onCollapse() },
+        placeholder = { Text("Search names") },
+        leadingIcon = {
+            if (expanded) {
+                IconButton(onClick = onCollapse) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close search")
+                }
+            } else {
+                Icon(Icons.Default.Search, contentDescription = null)
+            }
+        },
+        trailingIcon = {
+            if (queryState.text.isNotEmpty()) {
+                IconButton(onClick = { queryState.clearText() }) {
+                    Icon(Icons.Default.Close, contentDescription = "Clear search")
+                }
+            }
+        },
+    )
+}
+
+/** The names that match the search, with small thumbnails. */
+@Composable
+private fun SearchResults(
+    images: List<Wallpaper>,
+    onImageClick: (Wallpaper) -> Unit,
+) {
+    val context = LocalContext.current
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        items(images, key = { it.name }) { image ->
+            ListItem(
+                onClick = { onImageClick(image) },
+                leadingContent = {
+                    AsyncImage(
+                        model =
+                            remember(image.uri) {
+                                ImageRequest
+                                    .Builder(context)
+                                    .data(image.uri)
+                                    .size(100, 100)
+                                    .precision(Precision.INEXACT)
+                                    .build()
+                            },
+                        contentDescription = null,
+                        modifier =
+                            Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(8.dp)),
+                        contentScale = ContentScale.Crop,
+                    )
+                },
+            ) {
+                Text(image.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

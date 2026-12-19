@@ -176,10 +176,10 @@ wider images the way the home screen will, and take fewer steps.
   cells fit them. Wide cells were tried in the prototype and rejected.
 - [ ] **The grid doesn't show which images are favorites, marked To Remove, or the current wallpaper.** You have to open each one.
 - [ ] **Going through images one by one means closing the viewer each time.** There's no swipe to the next image.
-- [ ] **The grid says "No matching wallpapers" while the folder is still being scanned.** `isCaching` is set but
+- [x] **The grid says "No matching wallpapers" while the folder is still being scanned.** `isCaching` is set but
   nothing shows it ([WallpaperViewModel.kt:47](app/src/main/java/com/cheshire/wallpaperswitcher/ui/viewmodel/WallpaperViewModel.kt#L47)).
   With a big folder, the first scan takes a while.
-- [ ] **Every empty list says "No matching wallpapers"**
+- [x] **Every empty list says "No matching wallpapers"**
   ([ImageGridScreen.kt:272](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/ImageGridScreen.kt#L272)).
   An empty queue means the next tap starts a new round. Empty Favorites means you haven't added any.
 - [x] **Settings shows the folder as a content:// URI**
@@ -200,4 +200,4 @@ wider images the way the home screen will, and take fewer steps.
   ([NotchSettingsScreen.kt:175](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/NotchSettingsScreen.kt#L175)).
 - [x] **Screen changes don't animate.** The screen swaps at once.
 - [ ] **Deprecation warnings** from Material 3 1.5: `ListItem`, `SearchBar` and its `InputField`, and
-  `rememberTransformableState`. `ListItem` is done (step 16).
+  `rememberTransformableState`. `ListItem` is done (step 16), `SearchBar` and `InputField` (step 18).

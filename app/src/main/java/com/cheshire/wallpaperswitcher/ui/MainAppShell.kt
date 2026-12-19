@@ -95,7 +95,8 @@ fun MainAppShell(viewModel: WallpaperViewModel) {
 
     Scaffold(
         topBar = {
-            if (currentScreen != Screen.Notch) {
+            // The Notch screen is a full-screen preview, and the Library's top bar is its search bar.
+            if (currentScreen != Screen.Notch && currentScreen != Screen.Library) {
                 AppTopBar(
                     currentScreen = currentScreen,
                     onOpenSettings = { currentScreen = Screen.Settings },
@@ -129,7 +130,15 @@ fun MainAppShell(viewModel: WallpaperViewModel) {
             }
         },
     ) { innerPadding ->
-        val contentPadding = if (currentScreen == Screen.Notch) PaddingValues(0.dp) else innerPadding
+        val contentPadding =
+            when (currentScreen) {
+                Screen.Notch -> PaddingValues(0.dp)
+
+                // It keeps clear of the status bar itself, so its search bar can scroll away under it.
+                Screen.Library -> PaddingValues(bottom = innerPadding.calculateBottomPadding())
+
+                else -> innerPadding
+            }
         Box(modifier = Modifier.padding(contentPadding)) {
             AnimatedContent(
                 targetState = currentScreen,
