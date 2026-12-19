@@ -1,7 +1,6 @@
 package com.cheshire.wallpaperswitcher.ui.screens
 
 import android.graphics.RectF
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,8 +55,6 @@ fun NotchSettingsScreen(
 ) {
     val settings = viewModel.notchSettings
     var showUI by remember { mutableStateOf(true) }
-
-    BackHandler(onBack = onBack)
 
     BoxWithConstraints(
         modifier =

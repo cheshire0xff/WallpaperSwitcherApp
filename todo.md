@@ -26,9 +26,9 @@ Found during the design review. Line numbers are as of commit `233668c`.
 
 ### Navigation
 
-- [ ] **System back on Settings closes the app.** Only the Notch and grid screens have a `BackHandler`;
+- [x] **System back on Settings closes the app.** Only the Notch and grid screens have a `BackHandler`;
   Settings has none ([MainAppShell.kt](app/src/main/java/com/cheshire/wallpaperswitcher/ui/MainAppShell.kt)).
-- [ ] **Rotating the phone sends you back to Dashboard.** `currentScreen` uses `remember` instead of `rememberSaveable`
+- [x] **Rotating the phone sends you back to Dashboard.** `currentScreen` uses `remember` instead of `rememberSaveable`
   ([MainAppShell.kt:58](app/src/main/java/com/cheshire/wallpaperswitcher/ui/MainAppShell.kt#L58)).
 
 ### Library and sorting

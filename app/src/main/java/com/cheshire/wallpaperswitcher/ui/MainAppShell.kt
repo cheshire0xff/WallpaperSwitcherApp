@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -50,12 +52,21 @@ enum class Screen(
     History("History"),
     Settings("Settings"),
     Notch("Notch Settings"),
+    ;
+
+    /** The screen that Back goes to, or null on the top-level screen. */
+    fun parent(): Screen? =
+        when (this) {
+            Dashboard -> null
+            Notch -> Settings
+            else -> Dashboard
+        }
 }
 
 @Composable
 fun MainAppShell(viewModel: WallpaperViewModel) {
     val context = LocalContext.current
-    var currentScreen by remember { mutableStateOf(Screen.Dashboard) }
+    var currentScreen by rememberSaveable { mutableStateOf(Screen.Dashboard) }
     var isEngineEnabled by remember { mutableStateOf(isWallpaperEngineActive(context)) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -69,6 +80,11 @@ fun MainAppShell(viewModel: WallpaperViewModel) {
             }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Composed before the screens, so a screen's own BackHandler (the grid closing its search) wins.
+    BackHandler(enabled = currentScreen.parent() != null) {
+        currentScreen.parent()?.let { currentScreen = it }
     }
 
     val launcher =
@@ -90,13 +106,7 @@ fun MainAppShell(viewModel: WallpaperViewModel) {
                 AppTopBar(
                     currentScreen = currentScreen,
                     onOpenSettings = { currentScreen = Screen.Settings },
-                    onBack = {
-                        if (currentScreen == Screen.Notch) {
-                            currentScreen = Screen.Settings
-                        } else {
-                            currentScreen = Screen.Dashboard
-                        }
-                    },
+                    onBack = { currentScreen.parent()?.let { currentScreen = it } },
                 )
             }
         },
