@@ -68,7 +68,7 @@ Found during the design review. Line numbers are as of commit `233668c`.
 
 ### Data
 
-- [ ] **The list files are written in a way a crash can corrupt.** `saveSetToFile` uses `writeText`
+- [x] **The list files are written in a way a crash can corrupt.** `saveSetToFile` uses `writeText`
   ([WallpaperRepository.kt:169](app/src/main/java/com/cheshire/wallpaperswitcher/data/WallpaperRepository.kt#L169)),
   so a crash or kill mid-write can truncate favourites, history or to-remove.
   Fix: write through `AtomicFile`.

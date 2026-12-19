@@ -8,8 +8,12 @@ import android.graphics.Matrix
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.util.AtomicFile
 import android.util.Log
 import androidx.core.net.toUri
+import androidx.core.util.readText
+import androidx.core.util.tryWrite
+import androidx.core.util.writeText
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -26,6 +30,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileNotFoundException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -74,6 +79,9 @@ class WallpaperRepository
         private val fileMutexes = ConcurrentHashMap<String, Mutex>()
 
         private fun mutexFor(fileName: String) = fileMutexes.computeIfAbsent(fileName) { Mutex() }
+
+        /** Writes go to a new file that replaces the old one, so a crash mid-write keeps the old contents. */
+        private fun atomicFile(fileName: String) = AtomicFile(File(baseDir, fileName))
 
         val baseDir: File
             get() =
@@ -155,12 +163,14 @@ class WallpaperRepository
         private suspend fun readSetFromFile(fileName: String): Set<String> =
             withContext(ioDispatcher) {
                 mutexFor(fileName).withLock {
-                    val file = File(baseDir, fileName)
-                    if (!file.exists()) return@withLock emptySet()
                     try {
-                        file.readLines().filter { it.isNotBlank() }.toSet()
+                        atomicFile(fileName)
+                            .readText()
+                            .lines()
+                            .filter { it.isNotBlank() }
+                            .toSet()
                     } catch (e: Exception) {
-                        Log.e(TAG, "Error reading $fileName: ${e.message}")
+                        if (e !is FileNotFoundException) Log.e(TAG, "Error reading $fileName: ${e.message}")
                         emptySet()
                     }
                 }
@@ -172,8 +182,7 @@ class WallpaperRepository
         ) = withContext(ioDispatcher) {
             mutexFor(fileName).withLock {
                 try {
-                    val file = File(baseDir, fileName)
-                    file.writeText(set.joinToString("\n"))
+                    atomicFile(fileName).writeText(set.joinToString("\n"))
                 } catch (e: Exception) {
                     Log.e(TAG, "Error saving $fileName: ${e.message}")
                 }
@@ -208,31 +217,28 @@ class WallpaperRepository
                     var lastModified: Long? = null
                     val list = mutableListOf<Pair<Uri, String>>()
                     try {
-                        val file = File(baseDir, CACHE_FILE_NAME)
-                        if (file.exists()) {
-                            file.bufferedReader().useLines { lines ->
-                                lines.forEach { line ->
-                                    when {
-                                        line.startsWith("# dir=") -> {
-                                            folderUri = line.substring(6).toUri()
-                                        }
+                        atomicFile(CACHE_FILE_NAME).openRead().bufferedReader().useLines { lines ->
+                            lines.forEach { line ->
+                                when {
+                                    line.startsWith("# dir=") -> {
+                                        folderUri = line.substring(6).toUri()
+                                    }
 
-                                        line.startsWith("# lastModified=") -> {
-                                            lastModified = line.substring(15).toLongOrNull()
-                                        }
+                                    line.startsWith("# lastModified=") -> {
+                                        lastModified = line.substring(15).toLongOrNull()
+                                    }
 
-                                        line.isNotBlank() && !line.startsWith("#") -> {
-                                            val parts = line.split("|", limit = 2)
-                                            if (parts.size == 2) {
-                                                list.add(parts[0].toUri() to parts[1])
-                                            }
+                                    line.isNotBlank() && !line.startsWith("#") -> {
+                                        val parts = line.split("|", limit = 2)
+                                        if (parts.size == 2) {
+                                            list.add(parts[0].toUri() to parts[1])
                                         }
                                     }
                                 }
                             }
                         }
                     } catch (e: Exception) {
-                        Log.e(TAG, "Error loading cache: ${e.message}")
+                        if (e !is FileNotFoundException) Log.e(TAG, "Error loading cache: ${e.message}")
                     }
                     CacheData(folderUri, lastModified, list)
                 }
@@ -289,8 +295,9 @@ class WallpaperRepository
         ) = withContext(ioDispatcher) {
             mutexFor(CACHE_FILE_NAME).withLock {
                 try {
-                    val file = File(baseDir, CACHE_FILE_NAME)
-                    file.bufferedWriter().use { writer ->
+                    // tryWrite replaces the file only if the block finishes, and finishWrite closes the stream.
+                    atomicFile(CACHE_FILE_NAME).tryWrite { stream ->
+                        val writer = stream.bufferedWriter()
                         writer.write("# dir=$folderUri")
                         writer.newLine()
                         writer.write("# lastModified=${lastModified ?: 0}")
@@ -299,6 +306,7 @@ class WallpaperRepository
                             writer.write("$uri|$name")
                             writer.newLine()
                         }
+                        writer.flush()
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Error saving cache to file: ${e.message}")
