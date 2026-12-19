@@ -264,18 +264,21 @@ fun EnlargedImageDialog(
                                         DropdownMenuItem(
                                             text = { Text("Lock screen") },
                                             onClick = {
+                                                // The result can arrive after the dialog closes, so toast from the app.
+                                                val appContext = context.applicationContext
                                                 viewModel.setLockScreenOnly(
                                                     SetImageRequest(
                                                         uri = imagePair.first,
                                                         isFlipped = isFlipped,
                                                     ),
-                                                )
-                                                Toast
-                                                    .makeText(
-                                                        context,
-                                                        "Lock screen updated!",
-                                                        Toast.LENGTH_SHORT,
-                                                    ).show()
+                                                ) { success ->
+                                                    Toast
+                                                        .makeText(
+                                                            appContext,
+                                                            if (success) "Lock screen updated" else "Couldn't set the lock screen",
+                                                            Toast.LENGTH_SHORT,
+                                                        ).show()
+                                                }
                                                 showUseAsMenu = false
                                             },
                                         )

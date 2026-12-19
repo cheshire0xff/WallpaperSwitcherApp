@@ -236,9 +236,13 @@ class WallpaperViewModel
             }
         }
 
-        fun setLockScreenOnly(request: SetImageRequest) {
+        /** [onDone] gets whether the lock screen was set. */
+        fun setLockScreenOnly(
+            request: SetImageRequest,
+            onDone: (Boolean) -> Unit,
+        ) {
             viewModelScope.launch {
-                repository.setLockScreen(request)
+                onDone(repository.setLockScreen(request))
                 updateLockScreenStatus()
             }
         }

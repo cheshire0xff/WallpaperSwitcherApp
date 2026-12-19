@@ -54,7 +54,7 @@ Found during the design review. Line numbers are as of commit `233668c`.
 - [x] **"Next Wallpaper" with the engine off shows a warning and then switches anyway**
   ([MainAppShell.kt:117](app/src/main/java/com/cheshire/wallpaperswitcher/ui/MainAppShell.kt#L117)).
   Pick one: block the switch, or switch without the warning.
-- [ ] **"Lock screen updated!" shows before the lock screen has actually been set**
+- [x] **"Lock screen updated!" shows before the lock screen has actually been set**
   ([EnlargedImageDialog.kt:276](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/EnlargedImageDialog.kt#L276)),
   and failures are only logged
   ([WallpaperRepository.kt:406](app/src/main/java/com/cheshire/wallpaperswitcher/data/WallpaperRepository.kt#L406)).

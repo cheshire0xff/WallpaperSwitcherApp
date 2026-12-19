@@ -403,13 +403,14 @@ class WallpaperRepository
             }
         }
 
-        suspend fun setLockScreen(request: SetImageRequest) =
+        /** Sets the image as the lock screen wallpaper. Returns false if it couldn't be read or set. */
+        suspend fun setLockScreen(request: SetImageRequest): Boolean =
             withContext(ioDispatcher) {
                 try {
                     val wallpaperManager = WallpaperManager.getInstance(context)
                     context.contentResolver.openInputStream(request.uri)?.use { inputStream ->
                         if (request.isFlipped) {
-                            val original = BitmapFactory.decodeStream(inputStream)
+                            val original = BitmapFactory.decodeStream(inputStream) ?: return@use false
                             val matrix = Matrix().apply { postScale(-1f, 1f) }
                             val flipped =
                                 Bitmap.createBitmap(
@@ -423,13 +424,15 @@ class WallpaperRepository
                                 )
                             wallpaperManager.setBitmap(flipped, null, true, WallpaperManager.FLAG_LOCK)
                             original.recycle()
-                            flipped.recycle()
+                            if (flipped !== original) flipped.recycle()
                         } else {
                             wallpaperManager.setStream(inputStream, null, true, WallpaperManager.FLAG_LOCK)
                         }
-                    }
+                        true
+                    } ?: false
                 } catch (e: Exception) {
                     Log.e(TAG, "Error setting lock screen: ${e.message}")
+                    false
                 }
             }
 
