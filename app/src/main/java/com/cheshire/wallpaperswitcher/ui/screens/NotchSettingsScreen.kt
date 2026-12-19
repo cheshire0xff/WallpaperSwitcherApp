@@ -3,7 +3,7 @@ package com.cheshire.wallpaperswitcher.ui.screens
 import android.graphics.RectF
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +47,9 @@ import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.cheshire.wallpaperswitcher.ui.viewmodel.WallpaperViewModel
@@ -161,47 +166,11 @@ fun NotchSettingsScreen(
                             onValueChangeFinished = { viewModel.updateNotchSettings(settings) },
                         )
 
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            val colors =
-                                listOf(
-                                    Color.Black,
-                                    Color.DarkGray,
-                                    Color(0xFF1A1A1A),
-                                    Color(0xFF333333),
-                                    MaterialTheme.colorScheme.primary,
-                                )
-
-                            colors.forEach { color ->
-                                val isSelected = settings.color == color.toArgb()
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .background(color)
-                                            .clickable { viewModel.updateNotchSettings(settings.copy(color = color.toArgb())) },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (isSelected) {
-                                        Box(
-                                            modifier =
-                                                Modifier
-                                                    .size(16.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color.White.copy(alpha = 0.8f)),
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        NotchColors(
+                            selected = settings.color,
+                            onSelect = { viewModel.updateNotchSettings(settings.copy(color = it)) },
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -211,6 +180,53 @@ fun NotchSettingsScreen(
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The bar's colour: black, a dark grey that's visibly lighter, or the theme's accent colour. The accent is saved as
+ * it is now, so the bar keeps it if the theme changes later.
+ */
+@Composable
+private fun NotchColors(
+    selected: Int,
+    onSelect: (Int) -> Unit,
+) {
+    val colors =
+        listOf(
+            "Black" to Color.Black,
+            "Dark grey" to Color.DarkGray,
+            "Accent" to MaterialTheme.colorScheme.primary,
+        )
+    Text(
+        text = "Colour",
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        style = MaterialTheme.typography.labelSmall,
+        color = Color.White.copy(alpha = 0.8f),
+    )
+    Row(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        colors.forEach { (name, color) ->
+            val isSelected = selected == color.toArgb()
+            Box(
+                modifier =
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(color)
+                        // An outline, so black shows on the dark panel.
+                        .border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape)
+                        .selectable(selected = isSelected, role = Role.RadioButton) { onSelect(color.toArgb()) }
+                        .semantics { contentDescription = name },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isSelected) {
+                    Icon(Icons.Default.Check, contentDescription = null, tint = Color.White)
                 }
             }
         }

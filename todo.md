@@ -196,7 +196,7 @@ wider images the way the home screen will, and take fewer steps.
   ([MainAppShell.kt:131](app/src/main/java/com/cheshire/wallpaperswitcher/ui/MainAppShell.kt#L131)).
 - [x] **Queue and History are bottom bar destinations,** next to the Library, which already has tabs for the other
   lists. The bar takes about 80 dp from the dashboard image.
-- [ ] **Three of the five notch colours look the same:** black, `#1A1A1A` and `#333333`
+- [x] **Three of the five notch colours look the same:** black, `#1A1A1A` and `#333333`
   ([NotchSettingsScreen.kt:175](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/NotchSettingsScreen.kt#L175)).
 - [x] **Screen changes don't animate.** The screen swaps at once.
 - [x] **Deprecation warnings** from Material 3 1.5: `ListItem`, `SearchBar` and its `InputField`, and
