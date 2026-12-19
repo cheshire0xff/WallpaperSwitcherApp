@@ -66,14 +66,25 @@ fun SettingsScreen(
             overlineContent = { Text("Image folder") },
             supportingContent = {
                 if (viewModel.folderUri != null) {
-                    Text(
-                        libraryStats(
-                            images = viewModel.cachedImages.size,
-                            notShown = viewModel.shuffledQueue.size,
-                            favorites = viewModel.favoriteImages.size,
-                            trash = viewModel.trashImages.size,
-                        ),
-                    )
+                    Column {
+                        Text(
+                            libraryStats(
+                                images = viewModel.cachedImages.size,
+                                notShown = viewModel.shuffledQueue.size,
+                                favorites = viewModel.favoriteImages.size,
+                                trash = viewModel.trashImages.size,
+                            ),
+                        )
+                        // Saved names that match no file, after a rename or with another folder picked. Not while
+                        // the folder is still being listed, or when it can't be opened, which a card already says.
+                        if (!viewModel.isScanning && !viewModel.folderAccessLost) {
+                            missingNames(
+                                favorites = viewModel.favoriteNames.size - viewModel.favoriteImages.size,
+                                trash = viewModel.trashNames.size - viewModel.trashImages.size,
+                                shown = viewModel.seenImageNames.size - viewModel.historyImages.size,
+                            )?.let { Text(it) }
+                        }
+                    }
                 } else {
                     Text("Tap to choose one")
                 }
@@ -163,21 +174,40 @@ internal fun libraryStats(
     locale: Locale = Locale.getDefault(),
 ): String {
     val number = NumberFormat.getIntegerInstance(locale)
-
-    fun count(
-        n: Int,
-        one: String,
-        many: String = one,
-    ) = "${number.format(n)} ${if (n == 1) one else many}"
-        // Non-breaking spaces, so a long line wraps between the counts, not inside one.
-        .replace(' ', '\u00A0')
     return listOf(
-        count(images, "image", "images"),
-        count(notShown, "not shown yet"),
-        count(favorites, "favorite", "favorites"),
-        count(trash, "in Trash"),
+        number.count(images, "image", "images"),
+        number.count(notShown, "not shown yet"),
+        number.count(favorites, "favorite", "favorites"),
+        number.count(trash, "in Trash"),
     ).joinToString(" · ")
 }
+
+/**
+ * The names in the lists that match no image in the folder, as "Not in this folder: 3 favorites · 40 shown", or null
+ * when every name matches. Only the lists with such names are named.
+ */
+internal fun missingNames(
+    favorites: Int,
+    trash: Int,
+    shown: Int,
+    locale: Locale = Locale.getDefault(),
+): String? {
+    val number = NumberFormat.getIntegerInstance(locale)
+    val counts =
+        listOfNotNull(
+            number.count(favorites, "favorite", "favorites").takeIf { favorites > 0 },
+            number.count(trash, "in Trash").takeIf { trash > 0 },
+            number.count(shown, "shown").takeIf { shown > 0 },
+        )
+    return if (counts.isEmpty()) null else "Not in this folder: " + counts.joinToString(" · ")
+}
+
+/** "1,234 images", with non-breaking spaces, so a long line wraps between the counts, not inside one. */
+private fun NumberFormat.count(
+    n: Int,
+    one: String,
+    many: String = one,
+) = "${format(n)} ${if (n == 1) one else many}".replace(' ', '\u00A0')
 
 @Composable
 private fun SectionHeader(title: String) {

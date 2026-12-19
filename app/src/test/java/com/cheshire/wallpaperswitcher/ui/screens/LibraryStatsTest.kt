@@ -1,6 +1,7 @@
 package com.cheshire.wallpaperswitcher.ui.screens
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
@@ -30,6 +31,23 @@ class LibraryStatsTest {
         assertEquals(
             "1 image · 0 not shown yet · 1 favorite · 0 in Trash",
             libraryStats(images = 1, notShown = 0, favorites = 1, trash = 0, locale = Locale.US).spaced(),
+        )
+    }
+
+    @Test
+    fun `nothing about missing names when every name matches`() {
+        assertNull(missingNames(favorites = 0, trash = 0, shown = 0))
+    }
+
+    @Test
+    fun `only the lists with missing names are named`() {
+        assertEquals(
+            "Not in this folder: 1 favorite · 1,040 shown",
+            missingNames(favorites = 1, trash = 0, shown = 1040, locale = Locale.US)?.spaced(),
+        )
+        assertEquals(
+            "Not in this folder: 3 favorites · 2 in Trash · 5 shown",
+            missingNames(favorites = 3, trash = 2, shown = 5, locale = Locale.US)?.spaced(),
         )
     }
 }

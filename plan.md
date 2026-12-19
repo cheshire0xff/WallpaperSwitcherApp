@@ -321,4 +321,5 @@ Not planned. Say if you want any of them.
 - Select several images in the grid and mark them all at once.
 - Delete the files in Trash from the folder, after asking. The app would need write access to the folder, which it
   doesn't ask for today.
-- Drop names from the lists when their files are gone. Settings shows them today as the difference between "total" and "available".
+- Show which names in the lists match no file (Settings counts them, under the folder). Don't drop such names on
+  their own: after a rename that hasn't synced yet, or with the wrong folder picked, that would lose the favorites.
