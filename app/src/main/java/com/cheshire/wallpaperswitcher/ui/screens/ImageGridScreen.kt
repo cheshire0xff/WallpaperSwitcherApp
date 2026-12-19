@@ -41,6 +41,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.DropdownMenu
@@ -182,6 +184,9 @@ fun ImageGridScreen(
                     WallpaperGrid(
                         images = shownImages,
                         gridState = gridState,
+                        favoriteNames = viewModel.favoriteNames,
+                        trashNames = viewModel.trashNames,
+                        currentName = viewModel.currentWallpaperName,
                         onImageClick = onImageClick,
                     )
 
@@ -271,6 +276,9 @@ fun SortMenuButton(
 private fun WallpaperGrid(
     images: List<Wallpaper>,
     gridState: LazyGridState,
+    favoriteNames: Set<String>,
+    trashNames: Set<String>,
+    currentName: String?,
     onImageClick: (Wallpaper) -> Unit,
 ) {
     val context = LocalContext.current
@@ -306,15 +314,28 @@ private fun WallpaperGrid(
                         .build()
                 }
 
-            AsyncImage(
-                model = request,
-                contentDescription = image.name,
+            Box(
                 modifier =
                     Modifier
                         .aspectRatio(0.6f)
                         .clickable { onImageClick(image) },
-                contentScale = ContentScale.Crop,
-            )
+            ) {
+                AsyncImage(
+                    model = request,
+                    contentDescription = image.name,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+                ThumbnailBadges(
+                    isFavorite = image.name in favoriteNames,
+                    isInTrash = image.name in trashNames,
+                    isCurrent = image.name == currentName,
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(4.dp),
+                )
+            }
         }
     }
 }
@@ -540,4 +561,44 @@ private fun calculateLayoutDetails(layoutInfo: LazyGridLayoutInfo): LayoutDetail
         firstItem = firstItem,
         lastItem = lastItem,
     )
+}
+
+/** Small marks in a thumbnail's corner: the current wallpaper, a favorite, and Trash. Nothing if none apply. */
+@Composable
+private fun ThumbnailBadges(
+    isFavorite: Boolean,
+    isInTrash: Boolean,
+    isCurrent: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (!isFavorite && !isInTrash && !isCurrent) return
+    Row(
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(50))
+                .background(Color.Black.copy(alpha = 0.55f))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (isCurrent) {
+            Text("Now", color = Color.White, style = MaterialTheme.typography.labelSmall)
+        }
+        if (isFavorite) {
+            Icon(
+                Icons.Default.Favorite,
+                contentDescription = "Favorite",
+                tint = Color.White,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+        if (isInTrash) {
+            Icon(
+                Icons.Default.Delete,
+                contentDescription = "In Trash",
+                tint = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
 }

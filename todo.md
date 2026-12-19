@@ -174,7 +174,7 @@ wider images the way the home screen will, and take fewer steps.
   so you can't see how it will look before you set it. The home screen shows it at full height, scrolling sideways.
 - [x] ~~**Library thumbnails show a sliver of each panorama.**~~ Dropped: most images are phone-shaped, so the tall
   cells fit them. Wide cells were tried in the prototype and rejected.
-- [ ] **The grid doesn't show which images are favorites, marked To Remove, or the current wallpaper.** You have to open each one.
+- [x] **The grid doesn't show which images are favorites, in Trash, or the current wallpaper.** You have to open each one.
 - [ ] **Going through images one by one means closing the viewer each time.** There's no swipe to the next image.
 - [x] **The grid says "No matching wallpapers" while the folder is still being scanned.** `isCaching` is set but
   nothing shows it ([WallpaperViewModel.kt:47](app/src/main/java/com/cheshire/wallpaperswitcher/ui/viewmodel/WallpaperViewModel.kt#L47)).
