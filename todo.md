@@ -102,11 +102,11 @@ Found during the design review. Line numbers are as of commit `233668c`.
   - "Trash": the full-screen viewer ([EnlargedImageDialog.kt:287](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/EnlargedImageDialog.kt#L287))
   - "Marked for deletion": Settings ([SettingsScreen.kt:108](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/SettingsScreen.kt#L108))
   - "Hide Removed": the grid's filter chip ([ImageGridScreen.kt:240](app/src/main/java/com/cheshire/wallpaperswitcher/ui/screens/ImageGridScreen.kt#L240))
-- [ ] **Remove unneeded permissions**
+- [x] **Remove unneeded permissions**
   ([AndroidManifest.xml:7-12](app/src/main/AndroidManifest.xml#L7-L12)).
   `READ_MEDIA_IMAGES` is never requested, and the folder picker doesn't need it.
   `READ_EXTERNAL_STORAGE` with `maxSdkVersion="32"` can never apply at minSdk 35.
-- [ ] **Remove dead code.**
+- [x] **Remove dead code.**
   - [InformationDialog.kt](app/src/main/java/com/cheshire/wallpaperswitcher/ui/components/InformationDialog.kt) is never used.
   - The fallback `DarkColorScheme` and `LightColorScheme` in
     [Theme.kt](app/src/main/java/com/cheshire/wallpaperswitcher/ui/theme/Theme.kt#L12) are unreachable.
