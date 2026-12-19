@@ -626,7 +626,7 @@ private fun ThumbnailBadges(
             Icon(
                 Icons.Default.Delete,
                 contentDescription = "In Trash",
-                tint = MaterialTheme.colorScheme.errorContainer,
+                tint = Color.White,
                 modifier = Modifier.size(14.dp),
             )
         }
