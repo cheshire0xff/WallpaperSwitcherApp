@@ -46,7 +46,8 @@ Live wallpaper picker and set it as your wallpaper.
 ### Xiaomi phones
 
 If wide images stop scrolling on a Xiaomi phone (MIUI or HyperOS), the launcher has stopped reporting scrolling to
-wallpapers. [docs/xiaomi.md](docs/xiaomi.md) explains how to turn it back on.
+wallpapers. Settings → "Scroll with the home screen" turns it back on, with [Shizuku](https://shizuku.rikka.app/) the
+first time. [docs/xiaomi.md](docs/xiaomi.md) has the steps.
 
 ## Development
 

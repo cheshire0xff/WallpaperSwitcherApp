@@ -8,8 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.cheshire.wallpaperswitcher.data.GrantResult
 import com.cheshire.wallpaperswitcher.data.ImageInfo
+import com.cheshire.wallpaperswitcher.data.LauncherScrolling
 import com.cheshire.wallpaperswitcher.data.NotchSettings
+import com.cheshire.wallpaperswitcher.data.ScrollingStatus
 import com.cheshire.wallpaperswitcher.data.SetImageRequest
 import com.cheshire.wallpaperswitcher.data.SystemWallpaper
 import com.cheshire.wallpaperswitcher.data.Wallpaper
@@ -38,6 +41,7 @@ class WallpaperViewModel
     constructor(
         private val repository: WallpaperRepository,
         private val systemWallpaper: SystemWallpaper,
+        private val launcherScrolling: LauncherScrolling,
         private val library: WallpaperLibrary,
         private val switcher: WallpaperSwitcher,
     ) : ViewModel() {
@@ -77,6 +81,10 @@ class WallpaperViewModel
         var isEngineEnabled by mutableStateOf(systemWallpaper.isEngineActive())
             private set
         var managesLockScreen by mutableStateOf(false)
+            private set
+
+        /** Whether a Xiaomi phone's launcher reports scrolling to the wallpaper. Null on other phones. */
+        var scrollingStatus by mutableStateOf(launcherScrolling.status())
             private set
 
         var libraryTabIndex by mutableIntStateOf(0)
@@ -182,8 +190,17 @@ class WallpaperViewModel
         /** Rereads the system's wallpaper settings, which can change while the app is in the background. */
         fun refreshSystemStatus() {
             isEngineEnabled = systemWallpaper.isEngineActive()
+            scrollingStatus = launcherScrolling.status()
             viewModelScope.launch {
                 managesLockScreen = systemWallpaper.managesLockScreen()
+            }
+        }
+
+        /** [onDone] gets whether it worked, or why not. */
+        fun turnOnScrolling(onDone: (GrantResult) -> Unit) {
+            viewModelScope.launch {
+                onDone(launcherScrolling.turnOn())
+                refreshSystemStatus()
             }
         }
 
