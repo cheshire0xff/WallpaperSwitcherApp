@@ -4,7 +4,6 @@ import android.content.pm.PackageManager
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import moe.shizuku.server.IShizukuService
@@ -35,7 +34,7 @@ enum class GrantResult {
 class ShizukuGrant
     @Inject
     constructor(
-        private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        private val ioDispatcher: CoroutineDispatcher,
     ) {
         suspend fun grant(
             packageName: String,

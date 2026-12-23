@@ -5,6 +5,7 @@ import android.app.Application
 import android.database.ContentObserver
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -36,7 +37,7 @@ class LauncherScrollingTest {
         setting = 0
     }
 
-    private fun newScrolling() = LauncherScrolling(context, ShizukuGrant())
+    private fun newScrolling() = LauncherScrolling(context, ShizukuGrant(Dispatchers.Unconfined))
 
     private fun grantPermission() = shadowOf(context).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
 
