@@ -41,6 +41,7 @@ All code is under `app/src/main/java/com/cheshire/wallpaperswitcher/`.
 | `data/Wallpaper.kt` | `Wallpaper(uri, name)`, `ImageInfo` (file and pixel size) and `CurrentWallpaper` (a wallpaper and its flip). |
 | `data/WallpaperRepository.kt` | `@Singleton`. Storage only: DataStore for settings and the current wallpaper, plain text files in `baseDir` for history, favorites, Trash and the folder listing cache. SAF folder queries, the folder's name, image info. |
 | `data/SystemWallpaper.kt` | `@Singleton`. The `WallpaperManager` calls: is our engine on, does it cover the lock screen, set the lock screen, the live wallpaper picker's intent. |
+| `data/LauncherScrolling.kt` | `@Singleton`. The secure setting that makes Xiaomi's launcher report scrolling: read it, turn it on, and keep it on while the engine runs. `ShizukuGrant.kt` gets the permission for it. See [docs/xiaomi.md](docs/xiaomi.md). |
 | `domain/WallpaperLibrary.kt` | `@Singleton`. Owns the folder, its images and the lists of names (seen, favorites, trash) as `StateFlow`s. Each list changes under its own `Mutex`. |
 | `domain/WallpaperSwitcher.kt` | `@Singleton`. Owns the shuffle queue (`WallpaperPlaylist`) and switching: Next, showing a chosen image, a new round. One switch at a time, under a `Mutex`. |
 | `di/AppModule.kt` | Hilt bindings, and `@ApplicationScope`: a scope for work that must finish even if its screen closes. |

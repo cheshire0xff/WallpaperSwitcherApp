@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.test.core.app.ApplicationProvider
+import com.cheshire.wallpaperswitcher.data.LauncherScrolling
+import com.cheshire.wallpaperswitcher.data.ShizukuGrant
 import com.cheshire.wallpaperswitcher.data.SystemWallpaper
 import com.cheshire.wallpaperswitcher.data.WallpaperRepository
 import com.cheshire.wallpaperswitcher.domain.WallpaperLibrary
@@ -79,6 +81,7 @@ class ViewModelFixture(
         return WallpaperViewModel(
             repository,
             SystemWallpaper(context, dispatcher),
+            LauncherScrolling(context, ShizukuGrant(dispatcher)),
             library,
             WallpaperSwitcher(library, repository, appScope),
         )

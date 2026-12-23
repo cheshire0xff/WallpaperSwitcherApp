@@ -1,5 +1,6 @@
 package com.cheshire.wallpaperswitcher.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -11,6 +12,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -28,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.cheshire.wallpaperswitcher.BuildConfig
+import com.cheshire.wallpaperswitcher.data.GrantResult
+import com.cheshire.wallpaperswitcher.data.ScrollingStatus
 import com.cheshire.wallpaperswitcher.ui.viewmodel.WallpaperViewModel
 import java.text.NumberFormat
 import java.util.Locale
@@ -116,6 +120,27 @@ fun SettingsScreen(
         ) {
             Text("Live wallpaper picker")
         }
+        viewModel.scrollingStatus?.let { status ->
+            ListItem(
+                onClick = {
+                    viewModel.turnOnScrolling { result ->
+                        Toast.makeText(context, scrollingMessage(result), Toast.LENGTH_LONG).show()
+                    }
+                },
+                supportingContent = {
+                    Text(
+                        when (status) {
+                            ScrollingStatus.OFF -> "Off, so wide images stay still. Tap to turn it on with Shizuku"
+                            ScrollingStatus.ON -> "On, but the phone may turn it off. Tap to keep it on with Shizuku"
+                            ScrollingStatus.KEPT_ON -> "On. The live wallpaper turns it back on if the phone turns it off"
+                        },
+                    )
+                },
+                leadingContent = { Icon(Icons.Default.SwapHoriz, contentDescription = null) },
+            ) {
+                Text("Scroll with the home screen")
+            }
+        }
         ListItem(
             onClick = onOpenNotchSettings,
             supportingContent = { Text("Configure virtual notch and colors") },
@@ -164,6 +189,15 @@ fun SettingsScreen(
         )
     }
 }
+
+private fun scrollingMessage(result: GrantResult): String =
+    when (result) {
+        GrantResult.GRANTED -> "Scrolling is on"
+        GrantResult.NOT_RUNNING -> "Start Shizuku first, then try again"
+        GrantResult.DENIED -> "Allow this app in Shizuku, then try again"
+        GrantResult.REFUSED -> "Turn on USB debugging (Security settings) in Developer options first"
+        GrantResult.FAILED -> "Couldn't turn it on. Restart Shizuku, then try again"
+    }
 
 /** The folder's counts in one line: "1,234 images · 210 not shown yet · 56 favorites · 7 in Trash". */
 internal fun libraryStats(

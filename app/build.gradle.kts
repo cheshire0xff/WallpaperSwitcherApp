@@ -45,8 +45,8 @@ android {
         applicationId = "com.cheshire.wallpaperswitcher"
         minSdk = 35
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.8.1"
+        versionCode = 9
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -120,6 +120,8 @@ dependencies {
     implementation(libs.androidx.documentfile)
     implementation(libs.coil.compose)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
 
     // Hilt
     implementation(libs.hilt.android)

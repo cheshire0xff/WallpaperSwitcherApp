@@ -8,6 +8,7 @@ import android.service.wallpaper.WallpaperService
 import android.util.Log
 import android.view.Choreographer
 import android.view.SurfaceHolder
+import com.cheshire.wallpaperswitcher.data.LauncherScrolling
 import com.cheshire.wallpaperswitcher.data.SetImageRequest
 import com.cheshire.wallpaperswitcher.data.WallpaperRepository
 import com.cheshire.wallpaperswitcher.util.DLog
@@ -35,6 +36,9 @@ import javax.inject.Inject
 class ScrollingWallpaperService : WallpaperService() {
     @Inject
     lateinit var repository: WallpaperRepository
+
+    @Inject
+    lateinit var launcherScrolling: LauncherScrolling
 
     /**
      * Creates and returns a new [ScrollingEngine] instance.
@@ -93,6 +97,7 @@ class ScrollingWallpaperService : WallpaperService() {
                     scheduleDraw()
                 }
             }
+            if (!isPreview) engineScope.launch { launcherScrolling.keepOn() }
         }
 
         /**
